@@ -74,12 +74,11 @@ public class DteService {
         documento.put("identificacion", identificacion(factura, emisor.ambiente(), numeroControl, codigo, fecEmi, horEmi));
         documento.put("documentoRelacionado", null);
         documento.put("emisor", emisor(emisor));
-        documento.put("receptor", factura ? receptorFactura(receptor) : receptorCredito(receptor));
+        documento.put("receptor", factura ? (receptor == null ? null : receptorFactura(receptor)) : receptorCredito(receptor));
         documento.put("otrosDocumentos", null);
         documento.put("ventaTercero", null);
         documento.put("cuerpoDocumento", cuerpo(factura, v.items()));
         documento.put("resumen", resumen(factura, totalGravada, totalDescu, v.iva(), v.total(), v.pagos()));
-        documento.put("extension", null);
         documento.put("apendice", null);
 
         int idDte = repo.insertar(new NuevoDte(v.idVenta(), emisor.idEmisor(), v.idCliente(), UsuarioActual.id(), v.tipoDte(),
@@ -121,29 +120,26 @@ public class DteService {
         m.put("codActividad", e.codActividad());
         m.put("descActividad", e.descActividad());
         m.put("nombreComercial", e.nombreComercial());
-        m.put("tipoEstablecimiento", e.tipoEstablecimiento());
         m.put("direccion", direccion(e.direccion()));
         m.put("telefono", e.telefono());
         m.put("correo", e.correo());
-        m.put("codEstableMH", e.codEstableMh());
         m.put("codEstable", e.codEstable());
-        m.put("codPuntoVentaMH", e.codPuntoVentaMh());
         m.put("codPuntoVenta", e.codPuntoVenta());
         return m;
     }
 
     private static Map<String, Object> receptorFactura(Receptor r) {
         Map<String, Object> m = new LinkedHashMap<>();
-        boolean conDocumento = r != null && r.tipoDocumento() != null && r.numDocumento() != null;
+        boolean conDocumento = r.tipoDocumento() != null && r.numDocumento() != null;
         m.put("tipoDocumento", conDocumento ? r.tipoDocumento() : null);
         m.put("numDocumento", conDocumento ? r.numDocumento() : null);
         m.put("nrc", null);
-        m.put("nombre", r == null ? null : r.nombre());
+        m.put("nombre", r.nombre());
         m.put("codActividad", null);
         m.put("descActividad", null);
-        m.put("direccion", r == null ? null : direccion(r.direccion()));
-        m.put("telefono", r == null ? null : r.telefono());
-        m.put("correo", r == null ? null : r.correo());
+        m.put("direccion", direccion(r.direccion()));
+        m.put("telefono", r.telefono());
+        m.put("correo", r.correo());
         return m;
     }
 
@@ -216,9 +212,8 @@ public class DteService {
         m.put("totalDescu", totalDescu);
         m.put("tributos", factura ? null : List.of(tributoIva(iva)));
         m.put("subTotal", totalGravada);
-        if (!factura) m.put("ivaPerci1", CERO);
-        m.put("ivaRete1", CERO);
-        m.put("reteRenta", CERO);
+        if (!factura) m.put("ivaPerci", CERO);
+        m.put("ivaRete", CERO);
         m.put("montoTotalOperacion", total);
         m.put("totalNoGravado", CERO);
         m.put("totalPagar", total);
@@ -236,6 +231,7 @@ public class DteService {
             return pago;
         }).toList());
         m.put("numPagoElectronico", null);
+        m.put("observaciones", null);
         return m;
     }
 

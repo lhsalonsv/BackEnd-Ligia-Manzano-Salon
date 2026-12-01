@@ -223,6 +223,11 @@ class VentaIT {
                                json_dte->'resumen'->>'totalPagar' as r_pagar,
                                json_dte->'resumen'->>'totalLetras' as r_letras,
                                jsonb_typeof(json_dte->'resumen'->'tributos') as r_tributos,
+                               jsonb_typeof(json_dte->'receptor') as j_receptor_tipo,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte) k) as llaves,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'emisor') k) as llaves_emisor,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'resumen') k) as llaves_resumen,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'cuerpoDocumento'->0) k) as llaves_item,
                                json_dte->'resumen'->'pagos'->0->>'codigo' as p0_codigo,
                                json_dte->'resumen'->'pagos'->0->>'referencia' as p0_ref,
                                json_dte->'resumen'->'pagos'->1->>'codigo' as p1_codigo
@@ -237,6 +242,16 @@ class VentaIT {
         assertEquals("USD", dte.get("j_moneda"));
         assertEquals("96020", dte.get("j_actividad"));
         assertEquals(null, dte.get("j_receptor"));
+        assertEquals("null", dte.get("j_receptor_tipo"));
+        assertEquals("apendice,cuerpoDocumento,documentoRelacionado,emisor,identificacion,otrosDocumentos,receptor,resumen,ventaTercero",
+                dte.get("llaves"));
+        assertEquals("codActividad,codEstable,codPuntoVenta,correo,descActividad,direccion,nit,nombre,nombreComercial,nrc,telefono",
+                dte.get("llaves_emisor"));
+        assertEquals("condicionOperacion,descuExenta,descuGravada,descuNoSuj,ivaRete,montoTotalOperacion,numPagoElectronico,observaciones,"
+                + "pagos,porcentajeDescuento,saldoFavor,subTotal,subTotalVentas,totalDescu,totalExenta,totalGravada,totalIva,totalLetras,"
+                + "totalNoGravado,totalNoSuj,totalPagar,tributos", dte.get("llaves_resumen"));
+        assertEquals("cantidad,codTributo,codigo,descripcion,ivaItem,montoDescu,noGravado,numItem,numeroDocumento,precioUni,psv,"
+                + "tipoItem,tributos,uniMedida,ventaExenta,ventaGravada,ventaNoSuj", dte.get("llaves_item"));
         assertEquals("2", dte.get("c0_tipo"));
         assertEquals("99", dte.get("c0_unidad"));
         assertEquals("2.92", dte.get("c0_descu"));
@@ -317,9 +332,18 @@ class VentaIT {
                                json_dte->'resumen'->'tributos'->0->>'codigo' as r_codigo,
                                json_dte->'resumen'->'tributos'->0->>'valor' as r_iva,
                                json_dte->'resumen'->>'montoTotalOperacion' as r_operacion,
-                               json_dte->'resumen'->>'totalLetras' as r_letras
+                               json_dte->'resumen'->>'totalLetras' as r_letras,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'receptor') k) as llaves_receptor,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'resumen') k) as llaves_resumen,
+                               (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(json_dte->'cuerpoDocumento'->0) k) as llaves_item
                           from tb_dtes where id_venta = :v
                         """).param("v", idVenta).query().singleRow();
+        assertEquals("codActividad,correo,descActividad,direccion,nit,nombre,nombreComercial,nrc,telefono", dte.get("llaves_receptor"));
+        assertEquals("condicionOperacion,descuExenta,descuGravada,descuNoSuj,ivaPerci,ivaRete,montoTotalOperacion,numPagoElectronico,"
+                + "observaciones,pagos,porcentajeDescuento,saldoFavor,subTotal,subTotalVentas,totalDescu,totalExenta,totalGravada,"
+                + "totalLetras,totalNoGravado,totalNoSuj,totalPagar,tributos", dte.get("llaves_resumen"));
+        assertEquals("cantidad,codTributo,codigo,descripcion,montoDescu,noGravado,numItem,numeroDocumento,precioUni,psv,"
+                + "tipoItem,tributos,uniMedida,ventaExenta,ventaGravada,ventaNoSuj", dte.get("llaves_item"));
         assertEquals(4, ((Number) dte.get("version")).intValue());
         assertEquals("06141234567890", dte.get("receptor_num_documento"));
         assertEquals("123456", dte.get("receptor_nrc"));
