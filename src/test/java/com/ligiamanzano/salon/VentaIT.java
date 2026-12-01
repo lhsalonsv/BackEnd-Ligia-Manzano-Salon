@@ -1,6 +1,7 @@
 package com.ligiamanzano.salon;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ligiamanzano.salon.facturacion.EsquemasDte;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -181,6 +182,11 @@ class VentaIT {
                 .formatted(forma, monto, referencia == null ? "null" : "\"" + referencia + "\"", recibido);
     }
 
+    void cumpleElEsquema(int idVenta) throws Exception {
+        String json = jdbc.sql("select json_dte::text from tb_dtes where id_venta = :v").param("v", idVenta).query(String.class).single();
+        assertEquals("", EsquemasDte.errores(json), json);
+    }
+
     long contar(String sql, Object... pares) {
         JdbcClient.StatementSpec s = jdbc.sql(sql);
         for (int i = 0; i < pares.length; i += 2) s = s.param((String) pares[i], pares[i + 1]);
@@ -276,6 +282,7 @@ class VentaIT {
         assertEquals("02", dte.get("p0_codigo"));
         assertEquals("004512", dte.get("p0_ref"));
         assertEquals("01", dte.get("p1_codigo"));
+        cumpleElEsquema(idVenta);
 
         Map<String, Object> v = jdbc.sql("select id_caja, total, descuento, motivo_descuento, estado from tb_ventas where id_venta = :v")
                 .param("v", idVenta).query().singleRow();
@@ -370,6 +377,7 @@ class VentaIT {
         assertEquals("SETENTA Y CINCO 00/100 USD", dte.get("r_letras"));
         assertEquals("96020", dte.get("j_actividad"));
         assertEquals("Calle de prueba 1", dte.get("j_complemento"));
+        cumpleElEsquema(idVenta);
     }
 
     @Test
@@ -378,6 +386,7 @@ class VentaIT {
         int idVenta = JsonPath.read(cobrar(json).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.idVenta");
         assertEquals("ATENDIDA", jdbc.sql("select estado from tb_citas where id_cita = :c").param("c", idCita).query(String.class).single());
         assertEquals(idCita, contar("select id_cita::bigint from tb_ventas where id_venta = :v", "v", idVenta));
+        cumpleElEsquema(idVenta);
         cobrar(json)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CITA_COBRADA"));
