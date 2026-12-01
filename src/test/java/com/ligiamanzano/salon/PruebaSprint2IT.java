@@ -269,7 +269,7 @@ class PruebaSprint2IT {
         enviar(post("/api/compras"), compra1.replace("\"" + codigo(sufijo, 1) + "\"", "null"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.codigoGeneracionProveedor").exists());
-        enviar(post("/api/compras"), compra1.replace(periodoIva, Fechas.hoy().withDayOfMonth(1).plusMonths(4).toString()))
+        enviar(post("/api/compras"), compra1.replace("\"periodoIva\": \"" + periodoIva, "\"periodoIva\": \"" + Fechas.hoy().withDayOfMonth(1).plusMonths(4)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.periodoIva").exists());
 
