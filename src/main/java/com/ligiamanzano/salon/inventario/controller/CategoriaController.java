@@ -1,9 +1,17 @@
 package com.ligiamanzano.salon.inventario.controller;
 
 import com.ligiamanzano.salon.inventario.dto.CategoriaDTO;
+import com.ligiamanzano.salon.inventario.dto.CategoriaRequest;
 import com.ligiamanzano.salon.inventario.service.CategoriaService;
+import com.ligiamanzano.salon.security.Permisos;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,5 +27,11 @@ public class CategoriaController {
     @GetMapping
     public List<CategoriaDTO> listar() {
         return service.listar();
+    }
+
+    @PostMapping
+    @PreAuthorize(Permisos.ADMIN)
+    public ResponseEntity<CategoriaDTO> crear(@Valid @RequestBody CategoriaRequest dto) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 }
