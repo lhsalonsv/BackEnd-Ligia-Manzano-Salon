@@ -35,7 +35,7 @@ public class CompraController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.REGISTRO_COMPRAS)
     public ResponseEntity<CompraDetalleDTO> registrar(@Valid @RequestBody CompraRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.registrar(dto));
     }

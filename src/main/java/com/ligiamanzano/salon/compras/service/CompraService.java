@@ -19,7 +19,6 @@ import com.ligiamanzano.salon.configuracion.service.ParametroService;
 import com.ligiamanzano.salon.contabilidad.service.CuentaContableService;
 import com.ligiamanzano.salon.inventario.service.InventarioService;
 import com.ligiamanzano.salon.inventario.service.ProductoService;
-import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -194,7 +193,7 @@ public class CompraService {
                         "Falta la cuenta contable de la línea \"" + d.getDescripcion() + "\"."));
         boolean conExentas = c.getComprasExentas().signum() > 0;
         String cuentaExentas = conExentas ? Texto.limpio(dto.codigoCuentaExentas()) : null;
-        String problemaExentas = revisarCuentaExentas(c.getComprasExentas(), cuentaExentas, false);
+        String problemaExentas = revisarCuentaExentas(c.getComprasExentas(), cuentaExentas);
         if (problemaExentas != null) campos.put("codigoCuentaExentas", problemaExentas);
         if (!campos.isEmpty()) {
             throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
@@ -219,7 +218,6 @@ public class CompraService {
     private ProveedorEntity validar(CompraRequest dto, String numeroDocumento, UUID codigoGeneracion) {
         Map<String, String> campos = new LinkedHashMap<>();
         String tipo = dto.tipoDocumentoProveedor();
-        boolean sinCatalogo = UsuarioActual.es(Rol.RECEPCIONISTA);
         boolean nota = NC.equals(tipo) || ND.equals(tipo);
 
         Optional<ProveedorEntity> proveedor = proveedores.buscarParaCompra(dto.idProveedor());
@@ -245,9 +243,9 @@ public class CompraService {
         if (!CLASIFICACIONES_RENTA.contains(dto.clasificacionRenta())) campos.put("clasificacionRenta", "Código no válido.");
         if (!SECTORES_RENTA.contains(dto.sectorRenta())) campos.put("sectorRenta", "Código no válido.");
         if (dto.tipoCostoGasto() < 1 || dto.tipoCostoGasto() > 8) campos.put("tipoCostoGasto", "Código no válido.");
-        String errorLinea = revisarLineas(dto.detalle(), tipo, problemaRelacionada == null ? dto.idCompraRelacionada() : null, sinCatalogo);
+        String errorLinea = revisarLineas(dto.detalle(), tipo, problemaRelacionada == null ? dto.idCompraRelacionada() : null);
         if (errorLinea != null) campos.put("detalle", errorLinea);
-        String problemaExentas = revisarCuentaExentas(dto.comprasExentas(), Texto.limpio(dto.codigoCuentaExentas()), sinCatalogo);
+        String problemaExentas = revisarCuentaExentas(dto.comprasExentas(), Texto.limpio(dto.codigoCuentaExentas()));
         if (problemaExentas != null) campos.put("codigoCuentaExentas", problemaExentas);
         if (!campos.isEmpty()) {
             throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
@@ -295,13 +293,13 @@ public class CompraService {
         return primerDia && enRango ? null : "El crédito fiscal se declara en el mes del documento o hasta 3 meses después.";
     }
 
-    private String revisarCuentaExentas(BigDecimal exentas, String cuenta, boolean sinCatalogo) {
+    private String revisarCuentaExentas(BigDecimal exentas, String cuenta) {
         if (exentas == null || exentas.signum() <= 0) return null;
-        if (cuenta == null) return sinCatalogo ? null : "Elige la cuenta contable de las compras exentas.";
+        if (cuenta == null) return "Elige la cuenta contable de las compras exentas.";
         return cuentas.problemaParaRegistrar(cuenta);
     }
 
-    private String revisarLineas(List<LineaCompraRequest> lineas, String tipo, Integer idCompraRelacionada, boolean sinCatalogo) {
+    private String revisarLineas(List<LineaCompraRequest> lineas, String tipo, Integer idCompraRelacionada) {
         Map<Integer, Integer> vistos = new HashMap<>();
         for (int i = 0; i < lineas.size(); i++) {
             LineaCompraRequest linea = lineas.get(i);
@@ -310,12 +308,9 @@ public class CompraService {
                 if (Texto.limpio(linea.descripcion()) == null) return inicio + "escribe la descripción del gasto.";
                 if (linea.cantidad() != 1) return inicio + "un gasto lleva cantidad 1.";
                 String cuenta = Texto.limpio(linea.codigoCuenta());
-                if (cuenta == null) {
-                    if (!sinCatalogo) return inicio + "elige la cuenta contable del gasto.";
-                } else {
-                    String problema = cuentas.problemaParaRegistrar(cuenta);
-                    if (problema != null) return inicio + minuscula(problema);
-                }
+                if (cuenta == null) return inicio + "elige la cuenta contable del gasto.";
+                String problema = cuentas.problemaParaRegistrar(cuenta);
+                if (problema != null) return inicio + minuscula(problema);
                 continue;
             }
             if (ND.equals(tipo)) return inicio + "una nota de débito no lleva productos.";

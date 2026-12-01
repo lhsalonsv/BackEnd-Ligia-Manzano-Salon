@@ -34,7 +34,7 @@ public class ProveedorController {
     }
 
     @GetMapping("/{id}/ultima-cuenta")
-    @PreAuthorize(Permisos.CONTABILIDAD)
+    @PreAuthorize(Permisos.REGISTRO_COMPRAS)
     public UltimaCuentaDTO ultimaCuenta(@PathVariable int id) {
         return service.ultimaCuenta(id);
     }

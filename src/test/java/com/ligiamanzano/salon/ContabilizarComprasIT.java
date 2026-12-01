@@ -2,9 +2,6 @@ package com.ligiamanzano.salon;
 
 import com.jayway.jsonpath.JsonPath;
 import com.ligiamanzano.salon.common.util.Fechas;
-import com.ligiamanzano.salon.compras.dto.CompraDetalleDTO;
-import com.ligiamanzano.salon.compras.dto.CompraRequest;
-import com.ligiamanzano.salon.compras.service.CompraService;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -20,20 +17,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -48,8 +42,6 @@ class ContabilizarComprasIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired UsuarioRepository usuarios;
-    @Autowired CompraService compras;
-    @Autowired JsonMapper json;
     @Autowired EntityManager em;
 
     String sufijo;
@@ -165,28 +157,41 @@ class ContabilizarComprasIT {
     }
 
     @Test
-    void recepcionRegistraSinCuentaYLaContadoraLaCompleta() throws Exception {
+    void losRolesDeCompras() throws Exception {
+        int idProv = proveedor("Roles Compras", 4);
+        Authentication sesionAuditor = sesion(usuario("prueba.cau" + sufijo, Rol.AUDITOR));
+        Authentication sesionRecepcion = sesion(usuario("prueba.cre" + sufijo, Rol.RECEPCIONISTA));
+        String compra = gasto(idProv, "0", null, linea("Papel", "51010201", "4.00"));
+
+        enviar(sesionContador, post("/api/compras"), compra).andExpect(status().isCreated());
+        enviar(sesionAuditor, post("/api/compras"), compra).andExpect(status().isForbidden());
+        enviar(sesionRecepcion, post("/api/compras"), compra).andExpect(status().isForbidden());
+        leer(sesionAuditor, "/api/compras").andExpect(status().isOk());
+        leer(sesionRecepcion, "/api/compras").andExpect(status().isOk());
+
+        leer(sesionContador, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isOk());
+        leer(sesionAuditor, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isForbidden());
+
+        enviar(sesionAuditor, patch("/api/compras/0/cuentas"), "{ \"detalle\": [] }").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unaCompraSinCuentaSeCompletaDespues() throws Exception {
         assumeTrue(jdbc.sql("select count(*) from tb_ejercicios where anio = 2099").query(Long.class).single() == 0,
                 "Ya existe el ejercicio 2099 en development");
-        int idProv = proveedor("Recepción Cuentas", 3);
-        CompraRequest pedido = json.readValue(
-                gasto(idProv, "1.50", null, linea("Agua", null, "3.00") + ", " + linea("Jabón", null, "2.00")), CompraRequest.class);
-        UsuarioAutenticado recepcion = new UsuarioAutenticado(admin.idUsuario(), admin.nombreUsuario(), admin.nombreCompleto(),
-                Rol.RECEPCIONISTA, false, UUID.randomUUID());
-        CompraDetalleDTO registrada;
-        try {
-            SecurityContextHolder.getContext().setAuthentication(sesion(recepcion));
-            registrada = compras.registrar(pedido);
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
-        em.flush();
-        em.clear();
-        int idCompra = registrada.idCompra();
-        int idAgua = registrada.detalle().get(0).idDetalleCompra();
-        int idJabon = registrada.detalle().get(1).idDetalleCompra();
-        assertNull(registrada.detalle().get(0).codigoCuenta());
-        assertNull(registrada.codigoCuentaExentas());
+        int idProv = proveedor("Antes de la 1.10", 3);
+        ResultActions r = enviar(sesionAdmin, post("/api/compras"),
+                gasto(idProv, "1.50", "51010201", linea("Agua", "51010201", "3.00") + ", " + linea("Jabón", "51010201", "2.00")))
+                .andExpect(status().isCreated());
+        int idCompra = valor(r, "$.idCompra");
+        int idAgua = valor(r, "$.detalle[0].idDetalleCompra");
+        int idJabon = valor(r, "$.detalle[1].idDetalleCompra");
+        String numeroCompra = valor(r, "$.numeroCompra");
+        jdbc.sql("update tb_detalle_compras set codigo_cuenta = null where id_compra = :id").param("id", idCompra).update();
+        jdbc.sql("update tb_compras set codigo_cuenta_exentas = null where id_compra = :id").param("id", idCompra).update();
+        leer(sesionContador, "/api/compras/" + idCompra)
+                .andExpect(jsonPath("$.detalle[0].codigoCuenta").value(nullValue()))
+                .andExpect(jsonPath("$.codigoCuentaExentas").value(nullValue()));
 
         String ruta = "/api/compras/" + idCompra + "/cuentas";
         enviar(sesionContador, patch(ruta), """
@@ -205,7 +210,7 @@ class ContabilizarComprasIT {
                 { "detalle": [ { "idDetalleCompra": 0, "codigoCuenta": "51010205" } ], "codigoCuentaExentas": "51010205" }
                 """)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.detalle").value("Una de las líneas no es un gasto de la compra " + registrada.numeroCompra() + "."));
+                .andExpect(jsonPath("$.campos.detalle").value("Una de las líneas no es un gasto de la compra " + numeroCompra + "."));
 
         enviar(sesionContador, patch(ruta), """
                 { "detalle": [ { "idDetalleCompra": %d, "codigoCuenta": "51010205" }, { "idDetalleCompra": %d, "codigoCuenta": "51010204" } ],
@@ -218,7 +223,7 @@ class ContabilizarComprasIT {
         assertEquals(1L, jdbc.sql("""
                         select count(*) from tb_bitacora
                          where modulo = 'COMPRAS' and accion = 'EDITAR' and entidad = 'COMPRA' and entidad_id = :numero
-                        """).param("numero", registrada.numeroCompra()).query(Long.class).single());
+                        """).param("numero", numeroCompra).query(Long.class).single());
 
         enviar(sesionContador, post("/api/contabilidad/ejercicios"), "{ \"anio\": 2099 }").andExpect(status().isCreated());
         int idPartida = valor(enviar(sesionContador, post("/api/contabilidad/partidas"), """
@@ -231,7 +236,7 @@ class ContabilizarComprasIT {
         enviar(sesionContador, patch(ruta), "{ \"detalle\": [], \"codigoCuentaExentas\": \"51010201\" }")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("REGLA_DE_LA_BASE"))
-                .andExpect(jsonPath("$.mensaje").value("La compra " + registrada.numeroCompra()
+                .andExpect(jsonPath("$.mensaje").value("La compra " + numeroCompra
                         + " ya está contabilizada: borre el borrador o anule la partida primero."));
         enviar(sesionContador, delete("/api/contabilidad/partidas/" + idPartida), "").andExpect(status().isNoContent());
         enviar(sesionContador, patch(ruta), "{ \"detalle\": [], \"codigoCuentaExentas\": \"51010205\" }")
