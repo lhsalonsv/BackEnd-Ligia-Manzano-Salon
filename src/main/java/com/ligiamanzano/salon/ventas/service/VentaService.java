@@ -10,10 +10,12 @@ import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.entity.FormaPagoEntity;
 import com.ligiamanzano.salon.configuracion.repository.FormaPagoRepository;
 import com.ligiamanzano.salon.configuracion.service.ParametroService;
+import com.ligiamanzano.salon.facturacion.service.DteService;
 import com.ligiamanzano.salon.inventario.service.InventarioService;
 import com.ligiamanzano.salon.planilla.entity.ComisionEntity;
 import com.ligiamanzano.salon.planilla.repository.ComisionRepository;
 import com.ligiamanzano.salon.security.UsuarioActual;
+import com.ligiamanzano.salon.ventas.dto.DteVentaDTO;
 import com.ligiamanzano.salon.ventas.dto.LineaVentaRequest;
 import com.ligiamanzano.salon.ventas.dto.PagoRequest;
 import com.ligiamanzano.salon.ventas.dto.VentaDTO;
@@ -65,6 +67,7 @@ public class VentaService {
     private final InventarioService inventario;
     private final CajaService cajas;
     private final CitaService citas;
+    private final DteService dtes;
     private final BitacoraService bitacora;
 
     @Transactional
@@ -103,6 +106,7 @@ public class VentaService {
         CajaEntity caja = cajas.abierta().orElseThrow(() ->
                 new ConflictoException("No hay una caja abierta: ábrala antes de cobrar.", "CAJA_CERRADA", null));
         if (dto.idCita() != null) citas.revisarParaCobro(dto.idCita());
+        dtes.emisorParaFacturar();
 
         VentaEntity v = new VentaEntity();
         v.setIdCaja(caja.getIdCaja());
@@ -138,12 +142,23 @@ public class VentaService {
         pagoRepo.flush();
         if (dto.idCita() != null) citas.marcarAtendida(dto.idCita());
 
+        List<DteService.Item> items = new ArrayList<>();
+        for (int i = 0; i < lineas.size(); i++) {
+            items.add(itemDte(tipo, lineas.get(i), calculo.lineas().get(i)));
+        }
+        DteService.Emitido dte = dtes.emitirDeVenta(new DteService.Venta(v.getIdVenta(), tipo, dto.idCliente(), items,
+                calculo.iva(), calculo.total(), dto.pagos().stream()
+                .map(p -> new DteService.Pago(formas.get(p.idFormaPago()).getCodFormaPagoMh(), p.monto().setScale(2),
+                        Texto.limpio(p.referencia())))
+                .toList()));
+
         Map<String, Object> datos = new LinkedHashMap<>();
         datos.put("tipoDte", tipo);
         datos.put("idCliente", dto.idCliente());
         datos.put("idCita", dto.idCita());
         datos.put("descuento", calculo.descuento());
         datos.put("total", calculo.total());
+        datos.put("numeroControl", dte.numeroControl());
         datos.put("pagos", dto.pagos().stream()
                 .map(p -> formas.get(p.idFormaPago()).getNombre() + " $" + p.monto().setScale(2).toPlainString())
                 .toList());
@@ -153,7 +168,25 @@ public class VentaService {
                         + (lineas.size() == 1 ? "1 línea" : lineas.size() + " líneas") + ")",
                 null, datos);
         return new VentaDTO(v.getIdVenta(), tipo, calculo.subtotalSinIva(), calculo.iva(), calculo.descuento(),
-                calculo.total(), cambio, null);
+                calculo.total(), cambio, new DteVentaDTO(dte.idDte(), dte.tipoDte(), dte.numeroControl(), dte.codigoGeneracion(),
+                dte.estado(), dte.selloRecibido(), dte.fecEmi(), dte.horEmi()));
+    }
+
+    private static DteService.Item itemDte(String tipo, LineaRevisada l, Linea calculo) {
+        LineaVentaRequest p = l.pedido();
+        boolean factura = VentaCalculo.FACTURA.equals(tipo);
+        BigDecimal precioUni = factura ? p.precioUnitario().setScale(2)
+                : calculo.bruto().divide(BigDecimal.valueOf(p.cantidad()), 2, RoundingMode.HALF_UP);
+        return new DteService.Item(
+                p.idProducto() != null ? 1 : 2,
+                l.producto() == null ? null : l.producto().codigo(),
+                l.codUnidadMedida(),
+                l.nombre(),
+                p.cantidad(),
+                precioUni,
+                calculo.descuento(),
+                factura ? calculo.total() : calculo.subtotalSinIva(),
+                factura ? calculo.iva() : null);
     }
 
     private void guardarLinea(int idVenta, int i, LineaRevisada l, Linea calculo, BigDecimal pctServicio) {

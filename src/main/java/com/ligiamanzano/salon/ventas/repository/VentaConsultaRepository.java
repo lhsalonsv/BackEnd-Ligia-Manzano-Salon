@@ -11,7 +11,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class VentaConsultaRepository {
 
-    public record Producto(String nombre, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, boolean activo) {}
+    public record Producto(String nombre, String codigo, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, boolean activo) {}
 
     public record Servicio(String nombre, BigDecimal precio, boolean precioDesde, boolean activo) {}
 
@@ -22,9 +22,9 @@ public class VentaConsultaRepository {
     private final JdbcClient jdbc;
 
     public Optional<Producto> producto(int idProducto) {
-        return jdbc.sql("select nombre_producto, precio_venta, cod_unidad_medida, comision_fija, activo from tb_productos where id_producto = :id")
+        return jdbc.sql("select nombre_producto, codigo, precio_venta, cod_unidad_medida, comision_fija, activo from tb_productos where id_producto = :id")
                 .param("id", idProducto)
-                .query((rs, n) -> new Producto(rs.getString("nombre_producto"), rs.getBigDecimal("precio_venta"),
+                .query((rs, n) -> new Producto(rs.getString("nombre_producto"), rs.getString("codigo"), rs.getBigDecimal("precio_venta"),
                         rs.getShort("cod_unidad_medida"), rs.getBigDecimal("comision_fija"), rs.getBoolean("activo")))
                 .optional();
     }

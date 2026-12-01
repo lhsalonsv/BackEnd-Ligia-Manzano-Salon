@@ -108,6 +108,13 @@ class VentaIT {
                 values ('Empresa', :a, '2222-0000', '06141234567890', '123456', 'Empresa, S.A.') returning id_cliente
                 """, "a", "POS " + sufijo);
         sinNit = insertar("insert into tb_clientes (nombre, apellido, telefono) values ('Carmen', :a, '7000-0000') returning id_cliente", "a", "POS " + sufijo);
+        jdbc.sql("""
+                insert into tb_emisores (nombre, nit, nrc, cod_actividad, tipo_establecimiento, id_distrito, complemento, telefono, correo,
+                                         cod_estable, cod_punto_venta)
+                select 'Emisor de prueba', '06140000000000', '1234567', '96020', '02', (select min(id_distrito) from tb_cat_distritos),
+                       'Calle de prueba', '2222-2222', 'prueba@ejemplo.com', 'M001', 'P001'
+                 where not exists (select 1 from tb_emisores where activo)
+                """).update();
         idCita = cita(sinNit, "2099-03-02T09:00:00-06:00", "AGENDADA");
         idCancelada = cita(sinNit, "2099-03-02T11:00:00-06:00", "CANCELADA");
     }
@@ -188,8 +195,66 @@ class VentaIT {
                 .andExpect(jsonPath("$.descuento").value(5.00))
                 .andExpect(jsonPath("$.total").value(55.00))
                 .andExpect(jsonPath("$.cambio").value(5.00))
-                .andExpect(jsonPath("$.dte").value(nullValue()))
+                .andExpect(jsonPath("$.dte.idDte").isNumber())
+                .andExpect(jsonPath("$.dte.tipoDte").value("01"))
+                .andExpect(jsonPath("$.dte.numeroControl").value(matchesPattern("DTE-01-[MBSP]\\d{3}P\\d{3}-\\d{15}")))
+                .andExpect(jsonPath("$.dte.codigoGeneracion").value(matchesPattern("[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[0-9A-F]{4}-[0-9A-F]{12}")))
+                .andExpect(jsonPath("$.dte.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.dte.selloRecibido").value(nullValue()))
                 .andReturn().getResponse().getContentAsString(), "$.idVenta");
+        Map<String, Object> dte = jdbc.sql("""
+                        select estado, total_gravada, total_iva, total_pagar, receptor_nombre,
+                               json_dte->'identificacion'->>'version' as j_version,
+                               json_dte->'identificacion'->>'tipoMoneda' as j_moneda,
+                               json_dte->'emisor'->>'codActividad' as j_actividad,
+                               json_dte->'receptor'->>'nombre' as j_receptor,
+                               json_dte->'cuerpoDocumento'->0->>'tipoItem' as c0_tipo,
+                               json_dte->'cuerpoDocumento'->0->>'uniMedida' as c0_unidad,
+                               json_dte->'cuerpoDocumento'->0->>'montoDescu' as c0_descu,
+                               json_dte->'cuerpoDocumento'->0->>'ventaGravada' as c0_gravada,
+                               json_dte->'cuerpoDocumento'->0->>'ivaItem' as c0_iva,
+                               json_dte->'cuerpoDocumento'->1->>'tipoItem' as c1_tipo,
+                               json_dte->'cuerpoDocumento'->1->>'codigo' as c1_codigo,
+                               json_dte->'cuerpoDocumento'->1->>'precioUni' as c1_precio,
+                               json_dte->'cuerpoDocumento'->1->>'ventaGravada' as c1_gravada,
+                               json_dte->'resumen'->>'totalGravada' as r_gravada,
+                               json_dte->'resumen'->>'totalDescu' as r_descu,
+                               json_dte->'resumen'->>'totalIva' as r_iva,
+                               json_dte->'resumen'->>'totalPagar' as r_pagar,
+                               json_dte->'resumen'->>'totalLetras' as r_letras,
+                               jsonb_typeof(json_dte->'resumen'->'tributos') as r_tributos,
+                               json_dte->'resumen'->'pagos'->0->>'codigo' as p0_codigo,
+                               json_dte->'resumen'->'pagos'->0->>'referencia' as p0_ref,
+                               json_dte->'resumen'->'pagos'->1->>'codigo' as p1_codigo
+                          from tb_dtes where id_venta = :v
+                        """).param("v", idVenta).query().singleRow();
+        assertEquals("PENDIENTE", dte.get("estado"));
+        assertEquals("55.00", dte.get("total_gravada").toString());
+        assertEquals("6.33", dte.get("total_iva").toString());
+        assertEquals("55.00", dte.get("total_pagar").toString());
+        assertEquals(null, dte.get("receptor_nombre"));
+        assertEquals("2", dte.get("j_version"));
+        assertEquals("USD", dte.get("j_moneda"));
+        assertEquals("96020", dte.get("j_actividad"));
+        assertEquals(null, dte.get("j_receptor"));
+        assertEquals("2", dte.get("c0_tipo"));
+        assertEquals("99", dte.get("c0_unidad"));
+        assertEquals("2.92", dte.get("c0_descu"));
+        assertEquals("32.08", dte.get("c0_gravada"));
+        assertEquals("3.69", dte.get("c0_iva"));
+        assertEquals("1", dte.get("c1_tipo"));
+        assertEquals("POS-" + sufijo, dte.get("c1_codigo"));
+        assertEquals("12.50", dte.get("c1_precio"));
+        assertEquals("22.92", dte.get("c1_gravada"));
+        assertEquals("55.00", dte.get("r_gravada"));
+        assertEquals("5.00", dte.get("r_descu"));
+        assertEquals("6.33", dte.get("r_iva"));
+        assertEquals("55.00", dte.get("r_pagar"));
+        assertEquals("CINCUENTA Y CINCO 00/100 USD", dte.get("r_letras"));
+        assertEquals("null", dte.get("r_tributos"));
+        assertEquals("02", dte.get("p0_codigo"));
+        assertEquals("004512", dte.get("p0_ref"));
+        assertEquals("01", dte.get("p1_codigo"));
 
         Map<String, Object> v = jdbc.sql("select id_caja, total, descuento, motivo_descuento, estado from tb_ventas where id_venta = :v")
                 .param("v", idVenta).query().singleRow();
@@ -241,6 +306,36 @@ class VentaIT {
         assertEquals(0, contar("""
                 select count(*) from tb_comisiones c join tb_detalle_ventas d on d.id_detalle_venta = c.id_detalle_venta where d.id_venta = :v
                 """, "v", idVenta));
+        Map<String, Object> dte = jdbc.sql("""
+                        select version, receptor_num_documento, receptor_nrc, receptor_nombre, total_gravada, total_iva,
+                               json_dte->'receptor'->>'nit' as j_nit,
+                               json_dte->'receptor'->>'nombre' as j_nombre,
+                               json_dte->'cuerpoDocumento'->0->>'precioUni' as c0_precio,
+                               json_dte->'cuerpoDocumento'->0->>'ventaGravada' as c0_gravada,
+                               json_dte->'cuerpoDocumento'->0->'tributos'->>0 as c0_tributo,
+                               (json_dte->'cuerpoDocumento'->0->'ivaItem') is not null as c0_tiene_iva,
+                               json_dte->'resumen'->'tributos'->0->>'codigo' as r_codigo,
+                               json_dte->'resumen'->'tributos'->0->>'valor' as r_iva,
+                               json_dte->'resumen'->>'montoTotalOperacion' as r_operacion,
+                               json_dte->'resumen'->>'totalLetras' as r_letras
+                          from tb_dtes where id_venta = :v
+                        """).param("v", idVenta).query().singleRow();
+        assertEquals(4, ((Number) dte.get("version")).intValue());
+        assertEquals("06141234567890", dte.get("receptor_num_documento"));
+        assertEquals("123456", dte.get("receptor_nrc"));
+        assertEquals("Empresa, S.A.", dte.get("receptor_nombre"));
+        assertEquals("66.37", dte.get("total_gravada").toString());
+        assertEquals("8.63", dte.get("total_iva").toString());
+        assertEquals("06141234567890", dte.get("j_nit"));
+        assertEquals("Empresa, S.A.", dte.get("j_nombre"));
+        assertEquals("66.37", dte.get("c0_precio"));
+        assertEquals("66.37", dte.get("c0_gravada"));
+        assertEquals("20", dte.get("c0_tributo"));
+        assertEquals(false, dte.get("c0_tiene_iva"));
+        assertEquals("20", dte.get("r_codigo"));
+        assertEquals("8.63", dte.get("r_iva"));
+        assertEquals("75.00", dte.get("r_operacion"));
+        assertEquals("SETENTA Y CINCO 00/100 USD", dte.get("r_letras"));
     }
 
     @Test
@@ -301,6 +396,25 @@ class VentaIT {
                 .andExpect(jsonPath("$.mensaje").value("De Shampoo POS " + sufijo + " solo quedan 5 unidades."));
         assertEquals(0, contar("select count(*) from tb_ventas where id_caja = :c", "c", idCaja));
         assertEquals(5, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
+    }
+
+    @Test
+    void elCorrelativoEsUnoSoloParaFacturasYCreditos() throws Exception {
+        String factura = JsonPath.read(cobrar(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.dte.numeroControl");
+        String credito = JsonPath.read(cobrar(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.dte.numeroControl");
+        assertEquals(factura.substring(0, 16).replace("DTE-01-", "DTE-03-"), credito.substring(0, 16));
+        assertEquals(Long.parseLong(factura.substring(16)) + 1, Long.parseLong(credito.substring(16)));
+    }
+
+    @Test
+    void sinEmisorNoSeCobra() throws Exception {
+        jdbc.sql("update tb_emisores set activo = false").update();
+        cobrar(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("EMISOR_FALTANTE"));
+        assertEquals(0, contar("select count(*) from tb_ventas where id_caja = :c", "c", idCaja));
     }
 
     @Test

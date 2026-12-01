@@ -16,6 +16,7 @@ public class ParametroService {
     public static final String COMISION_SERVICIO_PCT = "COMISION_SERVICIO_PCT";
     public static final String COMISION_PRODUCTO = "COMISION_PRODUCTO";
     public static final String IVA_PCT = "IVA_PCT";
+    public static final String RENTA_TIPO_INGRESO = "RENTA_TIPO_INGRESO";
     public static final String ISSS_EMPLEADO_PCT = "ISSS_EMPLEADO_PCT";
     public static final String ISSS_TOPE_MENSUAL = "ISSS_TOPE_MENSUAL";
     public static final String AFP_EMPLEADO_PCT = "AFP_EMPLEADO_PCT";
