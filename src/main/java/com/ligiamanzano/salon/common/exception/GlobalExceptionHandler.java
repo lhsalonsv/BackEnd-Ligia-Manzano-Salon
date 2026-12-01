@@ -57,6 +57,9 @@ public class GlobalExceptionHandler {
         if ("23503".equals(estado)) {
             return error(HttpStatus.CONFLICT, "El dato hace referencia a algo que no existe o está en uso.", "REFERENCIA_INVALIDA", null);
         }
+        if ("23P01".equals(estado)) {
+            return error(HttpStatus.CONFLICT, "La estilista ya tiene otro servicio en ese horario.", "HORARIO_OCUPADO", null);
+        }
         if ("23514".equals(estado)) {
             return error(HttpStatus.BAD_REQUEST, "Algún dato no cumple las reglas.", "DATOS_INVALIDOS", null);
         }

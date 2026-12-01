@@ -1,19 +1,37 @@
 package com.ligiamanzano.salon;
 
+import com.jayway.jsonpath.JsonPath;
+import com.ligiamanzano.salon.security.Rol;
+import com.ligiamanzano.salon.security.UsuarioAutenticado;
+import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
+import com.ligiamanzano.salon.usuarios.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,6 +44,7 @@ class AgendaIT {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired UsuarioRepository usuarios;
 
     String sufijo;
     int idEspecialidad;
@@ -36,6 +55,8 @@ class AgendaIT {
     int idCita;
     int idCancelada;
     int idOtroDia;
+    int idCliente;
+    Authentication sesionRecepcion;
 
     int insertar(String sql, Map<String, ?> datos) {
         JdbcClient.StatementSpec s = jdbc.sql(sql);
@@ -73,6 +94,18 @@ class AgendaIT {
     @BeforeEach
     void preparar() {
         sufijo = String.valueOf(System.nanoTime() % 100000);
+        jdbc.sql("update tb_horarios set abierto = true, hora_abre = time '08:00', hora_cierra = time '18:00' where dia_semana = 1").update();
+        jdbc.sql("update tb_horarios set abierto = false, hora_abre = null, hora_cierra = null where dia_semana = 7").update();
+        UsuarioEntity u = new UsuarioEntity();
+        u.setNombreUsuario("prueba.age" + sufijo);
+        u.setNombreCompleto("Prueba Agenda");
+        u.setContrasenaHash("sin-clave");
+        u.setIdRol(Rol.RECEPCIONISTA.getId());
+        u.setActivo(true);
+        u = usuarios.save(u);
+        sesionRecepcion = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), Rol.RECEPCIONISTA, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_RECEPCIONISTA")));
         idEspecialidad = insertar("insert into tb_especialidades (nombre_especialidad) values (:n) returning id_especialidad",
                 Map.of("n", "Agenda prueba " + sufijo));
         idServicio = insertar("""
@@ -89,7 +122,7 @@ class AgendaIT {
         bloque(idBaja, 1, "08:00", "17:00");
         bloque(idSinHorario, 2, "08:00", "17:00");
 
-        int idCliente = insertar("""
+        idCliente = insertar("""
                 insert into tb_clientes (nombre, apellido, telefono, alergias)
                 values ('Carmen', :a, '7000-0012', 'Sensible al amoníaco.') returning id_cliente
                 """, Map.of("a", "Aguilar " + sufijo));
@@ -158,5 +191,117 @@ class AgendaIT {
     void elContadorNoVeLaAgenda() throws Exception {
         mvc.perform(get("/api/agenda").param("fecha", LUNES)).andExpect(status().isForbidden());
         mvc.perform(get("/api/citas/" + idCita)).andExpect(status().isForbidden());
+    }
+
+    String cuerpo(String notas, String... servicios) {
+        return "{ \"idCliente\": " + idCliente + ", \"notas\": " + (notas == null ? "null" : "\"" + notas + "\"")
+                + ", \"servicios\": [ " + String.join(", ", servicios) + " ] }";
+    }
+
+    String tramo(Object idServicioCita, Integer idEmpleado, String inicio, String fin) {
+        return "{ \"idServicio\": " + idServicioCita + ", \"idEmpleado\": " + idEmpleado
+                + ", \"inicio\": \"" + inicio + "\", \"fin\": \"" + fin + "\" }";
+    }
+
+    String lunes(String hora) {
+        return LUNES + "T" + hora + ":00-06:00";
+    }
+
+    ResultActions enviar(MockHttpServletRequestBuilder peticion, String json) throws Exception {
+        return mvc.perform(peticion.with(authentication(sesionRecepcion)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void crearUnaCitaYSusChoques() throws Exception {
+        String karla = "Aaa Karla " + sufijo;
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, idKarla, lunes("10:00"), lunes("11:00"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("HORARIO_OCUPADO"))
+                .andExpect(jsonPath("$.campos.empleado-0").value(karla + " ya tiene a Carmen Aguilar " + sufijo + " de 9:00 a 10:30."));
+        enviar(post("/api/citas"), cuerpo(null,
+                tramo(idServicio, idKarla, lunes("13:00"), lunes("13:45")), tramo(idServicio, idKarla, lunes("13:30"), lunes("14:00"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.campos.empleado-1").value(karla + " ya tiene otro servicio de esta cita de 13:00 a 13:45."));
+
+        int nueva = JsonPath.read(enviar(post("/api/citas"), cuerpo("Trae foto",
+                        tramo(idServicio, idKarla, lunes("13:00"), lunes("14:30")), tramo(idServicio, null, lunes("14:30"), lunes("15:00"))))
+                .andDo(print())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("AGENDADA"))
+                .andExpect(jsonPath("$.notas").value("Trae foto"))
+                .andExpect(jsonPath("$.inicio").value(lunes("13:00")))
+                .andExpect(jsonPath("$.fin").value(lunes("15:00")))
+                .andExpect(jsonPath("$.servicios[*].idEmpleado").value(contains(idKarla, null)))
+                .andReturn().getResponse().getContentAsString(), "$.idCita");
+        assertEquals(1L, jdbc.sql("""
+                        select count(*) from tb_bitacora
+                         where modulo = 'AGENDA' and accion = 'CREAR' and entidad = 'CITA' and entidad_id = :id
+                        """).param("id", String.valueOf(nueva)).query(Long.class).single());
+
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, idKarla, lunes("10:30"), lunes("11:30"))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void lasReglasDeUnaCita() throws Exception {
+        enviar(post("/api/citas"), "{ }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.cliente").value("Elige la clienta."))
+                .andExpect(jsonPath("$.campos.servicios").value("Agrega al menos un servicio."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(0, null, lunes("09:00"), lunes("10:00"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.servicio-0").value("Ese servicio no existe."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, "2099-03-08T09:00:00-06:00", "2099-03-08T10:00:00-06:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.inicio-0").value("El salón cierra ese día."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, lunes("07:00"), lunes("08:00"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.inicio-0").value("Fuera del horario del salón (8:00 a 18:00)."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, lunes("17:00"), "2099-03-03T09:00:00-06:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.inicio-0").value("El servicio tiene que empezar y terminar el mismo día."));
+        enviar(post("/api/citas"), cuerpo(null,
+                tramo(idServicio, null, lunes("09:00"), lunes("10:00")), tramo(idServicio, null, "2099-03-03T09:00:00-06:00", "2099-03-03T10:00:00-06:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.inicio-1").value("Todos los servicios de la cita van el mismo día."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, lunes("09:00"), lunes("09:03"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.duracion-0").value("La duración va de 5 a 600 minutos."));
+        enviar(post("/api/citas"), cuerpo(null,
+                tramo(idServicio, idSinHorario, lunes("09:00"), lunes("10:00")),
+                tramo(idServicio, idKarla, lunes("12:00"), lunes("13:00")),
+                tramo(idServicio, idBaja, lunes("15:00"), lunes("16:00"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.empleado-0").value("Aaa Libre " + sufijo + " no tiene la especialidad de Tinte prueba " + sufijo + "."))
+                .andExpect(jsonPath("$.campos.empleado-1").value("Aaa Karla " + sufijo + " no trabaja de 12:00 a 13:00 ese día."))
+                .andExpect(jsonPath("$.campos.empleado-2").value("Aaa Baja " + sufijo + " ya no trabaja en el salón."));
+    }
+
+    @Test
+    void reprogramarUnaCita() throws Exception {
+        enviar(put("/api/citas/" + idCita), cuerpo("Movida", tramo(idServicio, idKarla, lunes("09:30"), lunes("11:00"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notas").value("Movida"))
+                .andExpect(jsonPath("$.inicio").value(lunes("09:30")))
+                .andExpect(jsonPath("$.servicios", hasSize(1)));
+        assertEquals(1L, jdbc.sql("select count(*) from tb_cita_servicios where id_cita = :id").param("id", idCita).query(Long.class).single());
+        String despues = jdbc.sql("""
+                        select datos_despues::text from tb_bitacora
+                         where modulo = 'AGENDA' and accion = 'MOVER' and entidad = 'CITA' and entidad_id = :id
+                        """).param("id", String.valueOf(idCita)).query(String.class).single();
+        assertTrue(despues.contains("02/03/2099 9:30 a 11:00"), despues);
+
+        enviar(put("/api/citas/" + idCancelada), cuerpo(null, tramo(idServicio, idKarla, lunes("14:00"), lunes("15:00"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+        enviar(put("/api/citas/0"), cuerpo(null, tramo(idServicio, idKarla, lunes("14:00"), lunes("15:00"))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    void elAuditorNoAgenda() throws Exception {
+        mvc.perform(post("/api/citas").contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/citas/" + idCita).contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
     }
 }

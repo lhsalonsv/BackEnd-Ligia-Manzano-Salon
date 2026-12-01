@@ -2,10 +2,13 @@ package com.ligiamanzano.salon.common.exception;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.*;
+
+import java.sql.SQLException;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,6 +38,12 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/falla")
         String falla() {
             throw new IllegalStateException("detalle interno");
+        }
+
+        @GetMapping("/choque")
+        String choque() {
+            throw new DataIntegrityViolationException("exclusión",
+                    new SQLException("conflicting key value violates exclusion constraint", "23P01"));
         }
     }
 
@@ -82,6 +91,13 @@ class GlobalExceptionHandlerTest {
         mvc.perform(post("/api/prueba/json").contentType(MediaType.TEXT_PLAIN).content("hola"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.codigo").value("TIPO_NO_SOPORTADO"));
+    }
+
+    @Test
+    void choqueDeHorarioDeLaBaseResponde409() throws Exception {
+        mvc.perform(get("/api/prueba/choque"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("HORARIO_OCUPADO"));
     }
 
     @Test

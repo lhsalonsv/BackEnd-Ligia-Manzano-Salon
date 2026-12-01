@@ -39,6 +39,7 @@ public class BitacoraService {
     public static final String SEGURIDAD = "SEGURIDAD";
     public static final String USUARIOS = "USUARIOS";
     public static final String CLIENTES = "CLIENTES";
+    public static final String AGENDA = "AGENDA";
     public static final String EMPLEADOS = "EMPLEADOS";
     public static final String SERVICIOS = "SERVICIOS";
     public static final String INVENTARIO = "INVENTARIO";
