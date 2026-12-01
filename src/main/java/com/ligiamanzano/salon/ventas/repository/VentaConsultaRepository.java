@@ -5,6 +5,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -17,7 +19,7 @@ public class VentaConsultaRepository {
 
     public record Empleada(String nombre, boolean trabaja, boolean recibeComision) {}
 
-    public record Cliente(String nombre, boolean conNitYNrc, boolean activo) {}
+    public record Cliente(String nombre, List<String> faltanParaCredito, boolean activo) {}
 
     private final JdbcClient jdbc;
 
@@ -49,11 +51,26 @@ public class VentaConsultaRepository {
 
     public Optional<Cliente> cliente(int idCliente) {
         return jdbc.sql("""
-                        select nombre, coalesce(nit, '') <> '' and coalesce(nrc, '') <> '' as con_nit_y_nrc, activo
+                        select nombre, activo,
+                               coalesce(trim(razon_social), '') = '' as sin_razon_social,
+                               coalesce(trim(nit), '') = '' as sin_nit,
+                               coalesce(trim(nrc), '') = '' as sin_nrc,
+                               cod_actividad is null as sin_actividad,
+                               id_distrito is null as sin_distrito,
+                               coalesce(trim(complemento), '') = '' as sin_direccion
                           from tb_clientes where id_cliente = :id
                         """)
                 .param("id", idCliente)
-                .query((rs, n) -> new Cliente(rs.getString("nombre"), rs.getBoolean("con_nit_y_nrc"), rs.getBoolean("activo")))
+                .query((rs, n) -> {
+                    List<String> faltan = new ArrayList<>();
+                    if (rs.getBoolean("sin_razon_social")) faltan.add("razón social");
+                    if (rs.getBoolean("sin_nit")) faltan.add("NIT");
+                    if (rs.getBoolean("sin_nrc")) faltan.add("NRC");
+                    if (rs.getBoolean("sin_actividad")) faltan.add("actividad económica");
+                    if (rs.getBoolean("sin_distrito")) faltan.add("distrito");
+                    if (rs.getBoolean("sin_direccion")) faltan.add("dirección");
+                    return new Cliente(rs.getString("nombre"), faltan, rs.getBoolean("activo"));
+                })
                 .optional();
     }
 

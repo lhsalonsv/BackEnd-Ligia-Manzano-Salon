@@ -57,6 +57,7 @@ class VentaIT {
     int baja;
     int conNit;
     int sinNit;
+    int sinDireccion;
     int idCita;
     int idCancelada;
 
@@ -104,8 +105,13 @@ class VentaIT {
         ligia = empleada("Ligia", false, null);
         baja = empleada("Baja", true, "2026-01-02");
         conNit = insertar("""
+                insert into tb_clientes (nombre, apellido, telefono, nit, nrc, razon_social, cod_actividad, id_distrito, complemento)
+                values ('Empresa', :a, '2222-0000', '06141234567890', '123456', 'Empresa, S.A.', '96020',
+                        (select min(id_distrito) from tb_cat_distritos), 'Calle de prueba 1') returning id_cliente
+                """, "a", "POS " + sufijo);
+        sinDireccion = insertar("""
                 insert into tb_clientes (nombre, apellido, telefono, nit, nrc, razon_social)
-                values ('Empresa', :a, '2222-0000', '06141234567890', '123456', 'Empresa, S.A.') returning id_cliente
+                values ('Tienda', :a, '2222-0001', '06141234567891', '654321', 'Tienda, S.A.') returning id_cliente
                 """, "a", "POS " + sufijo);
         sinNit = insertar("insert into tb_clientes (nombre, apellido, telefono) values ('Carmen', :a, '7000-0000') returning id_cliente", "a", "POS " + sufijo);
         jdbc.sql("""
@@ -325,6 +331,8 @@ class VentaIT {
                         select version, receptor_num_documento, receptor_nrc, receptor_nombre, total_gravada, total_iva,
                                json_dte->'receptor'->>'nit' as j_nit,
                                json_dte->'receptor'->>'nombre' as j_nombre,
+                               json_dte->'receptor'->>'codActividad' as j_actividad,
+                               json_dte->'receptor'->'direccion'->>'complemento' as j_complemento,
                                json_dte->'cuerpoDocumento'->0->>'precioUni' as c0_precio,
                                json_dte->'cuerpoDocumento'->0->>'ventaGravada' as c0_gravada,
                                json_dte->'cuerpoDocumento'->0->'tributos'->>0 as c0_tributo,
@@ -360,6 +368,8 @@ class VentaIT {
         assertEquals("8.63", dte.get("r_iva"));
         assertEquals("75.00", dte.get("r_operacion"));
         assertEquals("SETENTA Y CINCO 00/100 USD", dte.get("r_letras"));
+        assertEquals("96020", dte.get("j_actividad"));
+        assertEquals("Calle de prueba 1", dte.get("j_complemento"));
     }
 
     @Test
@@ -406,9 +416,12 @@ class VentaIT {
         cobrar(venta("01", null, null, "0", null, corte35, pago(efectivo, "35.00", null, "20.00")))
                 .andExpect(jsonPath("$.campos.pago-0").value("Lo recibido no alcanza para $35.00."));
         cobrar(venta("03", null, null, "0", null, corte35, efectivo35))
-                .andExpect(jsonPath("$.campos.cliente").value("El crédito fiscal necesita una clienta con NIT y NRC."));
+                .andExpect(jsonPath("$.campos.cliente").value("El crédito fiscal necesita una clienta con sus datos fiscales."));
         cobrar(venta("03", sinNit, null, "0", null, corte35, efectivo35))
-                .andExpect(jsonPath("$.campos.cliente").value("Carmen no tiene NIT y NRC: complételos en Clientes."));
+                .andExpect(jsonPath("$.campos.cliente").value(
+                        "Carmen no tiene razón social, NIT, NRC, actividad económica, distrito y dirección: complételos en Clientes."));
+        cobrar(venta("03", sinDireccion, null, "0", null, corte35, efectivo35))
+                .andExpect(jsonPath("$.campos.cliente").value("Tienda no tiene actividad económica, distrito y dirección: complételos en Clientes."));
         assertEquals(0, contar("select count(*) from tb_ventas where id_caja = :c", "c", idCaja));
     }
 
