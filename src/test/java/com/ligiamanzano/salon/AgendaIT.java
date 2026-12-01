@@ -27,9 +27,11 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
@@ -298,10 +300,60 @@ class AgendaIT {
                 .andExpect(status().isNotFound());
     }
 
+    ResultActions estado(int id, String estado) throws Exception {
+        return enviar(patch("/api/citas/" + id + "/estado"), estado == null ? "{ }" : "{ \"estado\": \"" + estado + "\" }");
+    }
+
+    boolean activo(int id) {
+        return jdbc.sql("select bool_and(activo) from tb_cita_servicios where id_cita = :id").param("id", id).query(Boolean.class).single();
+    }
+
+    long enBitacora(String accion, int id) {
+        return jdbc.sql("""
+                        select count(*) from tb_bitacora
+                         where modulo = 'AGENDA' and accion = :accion and entidad = 'CITA' and entidad_id = :id
+                        """).param("accion", accion).param("id", String.valueOf(id)).query(Long.class).single();
+    }
+
+    @Test
+    void cambiarElEstadoDeUnaCita() throws Exception {
+        estado(idCita, "EN_CURSO")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("EN_CURSO"));
+        estado(idCita, "NO_VINO")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"))
+                .andExpect(jsonPath("$.mensaje").value("La cita está en curso: no se puede cambiar a no se presentó."));
+        estado(idCita, "cancelada")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CANCELADA"));
+        assertFalse(activo(idCita));
+        assertEquals(1L, enBitacora("EDITAR", idCita));
+        assertEquals(1L, enBitacora("CANCELAR", idCita));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, idKarla, lunes("09:00"), lunes("10:30"))))
+                .andExpect(status().isCreated());
+
+        estado(idOtroDia, "NO_VINO")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("NO_VINO"));
+        assertTrue(activo(idOtroDia));
+
+        estado(idCancelada, "EN_CURSO")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("La cita está cancelada: no se puede cambiar a en curso."));
+        estado(idCancelada, "ATENDIDA")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.estado").value("Elige EN_CURSO, NO_VINO o CANCELADA."));
+        estado(idCancelada, null).andExpect(status().isBadRequest());
+        estado(0, "EN_CURSO").andExpect(status().isNotFound());
+    }
+
     @Test
     @WithMockUser(roles = "AUDITOR")
     void elAuditorNoAgenda() throws Exception {
         mvc.perform(post("/api/citas").contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
         mvc.perform(put("/api/citas/" + idCita).contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/citas/" + idCita + "/estado").contentType(MediaType.APPLICATION_JSON).content("{ \"estado\": \"EN_CURSO\" }"))
+                .andExpect(status().isForbidden());
     }
 }

@@ -2,6 +2,7 @@ package com.ligiamanzano.salon.agenda.controller;
 
 import com.ligiamanzano.salon.agenda.dto.CitaDTO;
 import com.ligiamanzano.salon.agenda.dto.CitaRequest;
+import com.ligiamanzano.salon.agenda.dto.EstadoCitaRequest;
 import com.ligiamanzano.salon.agenda.service.CitaService;
 import com.ligiamanzano.salon.security.Permisos;
 import lombok.RequiredArgsConstructor;
@@ -33,5 +34,11 @@ public class CitaController {
     @PreAuthorize(Permisos.CAJA)
     public CitaDTO reprogramar(@PathVariable int id, @RequestBody CitaRequest dto) {
         return service.reprogramar(id, dto);
+    }
+
+    @PatchMapping("/{id}/estado")
+    @PreAuthorize(Permisos.CAJA)
+    public CitaDTO cambiarEstado(@PathVariable int id, @RequestBody EstadoCitaRequest dto) {
+        return service.cambiarEstado(id, dto);
     }
 }

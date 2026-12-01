@@ -13,6 +13,9 @@ import java.time.Instant;
 public class CitaEntity {
 
     public static final String AGENDADA = "AGENDADA";
+    public static final String EN_CURSO = "EN_CURSO";
+    public static final String NO_VINO = "NO_VINO";
+    public static final String CANCELADA = "CANCELADA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

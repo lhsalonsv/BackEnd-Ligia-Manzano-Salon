@@ -3,6 +3,7 @@ package com.ligiamanzano.salon.agenda.service;
 import com.ligiamanzano.salon.agenda.dto.AgendaDTO;
 import com.ligiamanzano.salon.agenda.dto.CitaDTO;
 import com.ligiamanzano.salon.agenda.dto.CitaRequest;
+import com.ligiamanzano.salon.agenda.dto.EstadoCitaRequest;
 import com.ligiamanzano.salon.agenda.dto.HorarioDiaDTO;
 import com.ligiamanzano.salon.agenda.dto.ServicioCitaDTO;
 import com.ligiamanzano.salon.agenda.entity.CitaEntity;
@@ -13,6 +14,7 @@ import com.ligiamanzano.salon.agenda.repository.CitaServicioRepository;
 import com.ligiamanzano.salon.agenda.service.DisponibilidadService.Tramo;
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
+import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.service.ConfiguracionService;
@@ -25,7 +27,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -35,6 +39,13 @@ public class CitaService {
     private static final String ENTIDAD = "CITA";
     private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("H:mm");
+    private static final Map<String, Set<String>> TRANSICIONES = Map.of(
+            CitaEntity.AGENDADA, Set.of(CitaEntity.EN_CURSO, CitaEntity.NO_VINO, CitaEntity.CANCELADA),
+            CitaEntity.EN_CURSO, Set.of(CitaEntity.CANCELADA));
+    private static final Set<String> ESTADOS_PEDIBLES = Set.of(CitaEntity.EN_CURSO, CitaEntity.NO_VINO, CitaEntity.CANCELADA);
+    private static final Map<String, String> NOMBRES_ESTADO = Map.of(
+            "AGENDADA", "agendada", "EN_CURSO", "en curso", "ATENDIDA", "atendida",
+            "CANCELADA", "cancelada", "NO_VINO", "no se presentó");
 
     private final CitaConsultaRepository consultas;
     private final CitaRepository repo;
@@ -94,6 +105,33 @@ public class CitaService {
         bitacora.registrarCambios(BitacoraService.AGENDA, "MOVER", ENTIDAD, idCita,
                 "Reprogramó la cita de " + nombre(despues) + " al " + cuando(despues), datosBitacora(antes), datosBitacora(despues));
         return despues;
+    }
+
+    @Transactional
+    public CitaDTO cambiarEstado(int idCita, EstadoCitaRequest dto) {
+        String nuevo = dto.estado() == null ? null : dto.estado().trim().toUpperCase(Locale.ROOT);
+        if (nuevo == null || !ESTADOS_PEDIBLES.contains(nuevo)) {
+            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+                    Map.of("estado", "Elige EN_CURSO, NO_VINO o CANCELADA."));
+        }
+        CitaEntity c = repo.findById(idCita)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró la cita."));
+        String antes = c.getEstado();
+        if (!TRANSICIONES.getOrDefault(antes, Set.of()).contains(nuevo)) {
+            throw new ConflictoException("La cita está " + NOMBRES_ESTADO.get(antes) + ": no se puede cambiar a "
+                    + NOMBRES_ESTADO.get(nuevo) + ".", "ESTADO_INVALIDO", null);
+        }
+        c.setEstado(nuevo);
+        repo.saveAndFlush(c);
+        CitaDTO cita = obtener(idCita);
+        String descripcion = switch (nuevo) {
+            case CitaEntity.EN_CURSO -> "Marcó que llegó " + nombre(cita) + " (cita del " + cuando(cita) + ")";
+            case CitaEntity.NO_VINO -> "Marcó que no se presentó " + nombre(cita) + " (cita del " + cuando(cita) + ")";
+            default -> "Canceló la cita de " + nombre(cita) + " del " + cuando(cita);
+        };
+        bitacora.registrarCambios(BitacoraService.AGENDA, CitaEntity.CANCELADA.equals(nuevo) ? "CANCELAR" : "EDITAR",
+                ENTIDAD, idCita, descripcion, Map.of("estado", antes), Map.of("estado", nuevo));
+        return cita;
     }
 
     private void guardarServicios(int idCita, List<Tramo> tramos) {
