@@ -11,4 +11,5 @@ public final class Permisos {
     public static final String CONTABILIDAD     = "hasAnyRole('ADMINISTRADOR','CONTADOR','AUDITOR')";
     public static final String LECTURA_CONTABLE = "hasAnyRole('ADMINISTRADOR','CONTADOR','AUDITOR')";
     public static final String AUDITORIA        = "hasAnyRole('ADMINISTRADOR','AUDITOR')";
+    public static final String REPORTES         = "hasAnyRole('ADMINISTRADOR','CONTADOR','AUDITOR')";
 }
