@@ -8,4 +8,6 @@ import java.util.List;
 public interface FormaPagoRepository extends JpaRepository<FormaPagoEntity, Short> {
 
     List<FormaPagoEntity> findAllByOrderByIdFormaPagoAsc();
+
+    List<FormaPagoEntity> findAllByActivoTrueOrderByIdFormaPagoAsc();
 }
