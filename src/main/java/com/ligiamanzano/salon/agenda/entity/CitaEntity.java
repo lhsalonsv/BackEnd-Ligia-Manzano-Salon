@@ -16,6 +16,7 @@ public class CitaEntity {
     public static final String EN_CURSO = "EN_CURSO";
     public static final String NO_VINO = "NO_VINO";
     public static final String CANCELADA = "CANCELADA";
+    public static final String ATENDIDA = "ATENDIDA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -76,6 +76,13 @@ public class CitaConsultaRepository {
                 .list()).stream().findFirst();
     }
 
+    public boolean tieneVenta(int idCita) {
+        return jdbc.sql("select exists (select 1 from tb_ventas where id_cita = :id)")
+                .param("id", idCita)
+                .query(Boolean.class)
+                .single();
+    }
+
     private List<CitaDTO> conServicios(List<CitaDTO> citas) {
         if (citas.isEmpty()) return citas;
         Map<Integer, List<ServicioCitaDTO>> porCita = new HashMap<>();

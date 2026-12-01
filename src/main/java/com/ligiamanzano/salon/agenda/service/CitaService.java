@@ -134,6 +134,25 @@ public class CitaService {
         return cita;
     }
 
+    public void revisarParaCobro(int idCita) {
+        CitaEntity c = repo.findById(idCita)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró la cita."));
+        if (consultas.tieneVenta(idCita)) {
+            throw new ConflictoException("Esa cita ya se cobró.", "CITA_COBRADA", null);
+        }
+        if (!CitaEntity.AGENDADA.equals(c.getEstado()) && !CitaEntity.EN_CURSO.equals(c.getEstado())) {
+            throw new ConflictoException("La cita está " + NOMBRES_ESTADO.get(c.getEstado()) + ": no se puede cobrar.",
+                    "ESTADO_INVALIDO", null);
+        }
+    }
+
+    @Transactional
+    public void marcarAtendida(int idCita) {
+        CitaEntity c = repo.findById(idCita).orElseThrow();
+        c.setEstado(CitaEntity.ATENDIDA);
+        repo.saveAndFlush(c);
+    }
+
     private void guardarServicios(int idCita, List<Tramo> tramos) {
         for (Tramo t : tramos) {
             CitaServicioEntity s = new CitaServicioEntity();

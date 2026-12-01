@@ -1,0 +1,66 @@
+package com.ligiamanzano.salon.ventas.repository;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+@Repository
+@RequiredArgsConstructor
+public class VentaConsultaRepository {
+
+    public record Producto(String nombre, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, boolean activo) {}
+
+    public record Servicio(String nombre, BigDecimal precio, boolean precioDesde, boolean activo) {}
+
+    public record Empleada(String nombre, boolean trabaja, boolean recibeComision) {}
+
+    public record Cliente(String nombre, boolean conNitYNrc, boolean activo) {}
+
+    private final JdbcClient jdbc;
+
+    public Optional<Producto> producto(int idProducto) {
+        return jdbc.sql("select nombre_producto, precio_venta, cod_unidad_medida, comision_fija, activo from tb_productos where id_producto = :id")
+                .param("id", idProducto)
+                .query((rs, n) -> new Producto(rs.getString("nombre_producto"), rs.getBigDecimal("precio_venta"),
+                        rs.getShort("cod_unidad_medida"), rs.getBigDecimal("comision_fija"), rs.getBoolean("activo")))
+                .optional();
+    }
+
+    public Optional<Servicio> servicio(int idServicio) {
+        return jdbc.sql("select nombre_servicio, precio, precio_desde, activo from tb_servicios where id_servicio = :id")
+                .param("id", idServicio)
+                .query((rs, n) -> new Servicio(rs.getString("nombre_servicio"), rs.getBigDecimal("precio"),
+                        rs.getBoolean("precio_desde"), rs.getBoolean("activo")))
+                .optional();
+    }
+
+    public Optional<Empleada> empleada(int idEmpleado) {
+        return jdbc.sql("""
+                        select nombre_empleado, activo and fecha_baja is null as trabaja, recibe_comision
+                          from tb_empleados where id_empleado = :id
+                        """)
+                .param("id", idEmpleado)
+                .query((rs, n) -> new Empleada(rs.getString("nombre_empleado"), rs.getBoolean("trabaja"), rs.getBoolean("recibe_comision")))
+                .optional();
+    }
+
+    public Optional<Cliente> cliente(int idCliente) {
+        return jdbc.sql("""
+                        select nombre, coalesce(nit, '') <> '' and coalesce(nrc, '') <> '' as con_nit_y_nrc, activo
+                          from tb_clientes where id_cliente = :id
+                        """)
+                .param("id", idCliente)
+                .query((rs, n) -> new Cliente(rs.getString("nombre"), rs.getBoolean("con_nit_y_nrc"), rs.getBoolean("activo")))
+                .optional();
+    }
+
+    public int existencia(int idProducto) {
+        return jdbc.sql("select coalesce(sum(cantidad_disponible), 0) from tb_lotes where id_producto = :id")
+                .param("id", idProducto)
+                .query(Integer.class)
+                .single();
+    }
+}
