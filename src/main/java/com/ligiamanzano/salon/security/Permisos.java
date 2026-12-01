@@ -5,6 +5,7 @@ public final class Permisos {
     private Permisos() {}
 
     public static final String ADMIN            = "hasRole('ADMINISTRADOR')";
+    public static final String TODOS            = "hasAnyRole('ADMINISTRADOR','RECEPCIONISTA','CONTADOR','AUDITOR')";
     public static final String CAJA             = "hasAnyRole('ADMINISTRADOR','RECEPCIONISTA')";
     public static final String AGENDA_LECTURA   = "hasAnyRole('ADMINISTRADOR','RECEPCIONISTA','AUDITOR')";
     public static final String REGISTRO_COMPRAS = "hasAnyRole('ADMINISTRADOR','CONTADOR')";
