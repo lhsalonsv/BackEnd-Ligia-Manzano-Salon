@@ -8,9 +8,8 @@ public record ProductoRequest(
         @NotBlank(message = "Escribe el nombre")
         @Size(max = 100)
         String nombreProducto,
-        @NotBlank(message = "Escribe el código")
         @Size(max = 25)
-        @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "Solo letras, números y guiones")
+        @Pattern(regexp = "^\\s*[A-Za-z0-9-]*\\s*$", message = "Solo letras, números y guiones")
         String codigo,
         @Size(max = 300)
         String descripcion,

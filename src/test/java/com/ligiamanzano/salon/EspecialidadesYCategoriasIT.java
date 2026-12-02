@@ -1,5 +1,6 @@
 package com.ligiamanzano.salon;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,8 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -38,13 +38,47 @@ class EspecialidadesYCategoriasIT {
                 .content("{ \"" + campo + "\": " + (nombre == null ? "null" : "\"" + nombre + "\"") + " }"));
     }
 
+    ResultActions renombrar(String ruta, String campo, String nombre) throws Exception {
+        return mvc.perform(put(ruta).contentType(MediaType.APPLICATION_JSON)
+                .content("{ \"" + campo + "\": " + (nombre == null ? "null" : "\"" + nombre + "\"") + " }"));
+    }
+
+    int nuevo(String tabla, String columnaId, String columna, String nombre) {
+        return jdbc.sql("insert into " + tabla + " (" + columna + ") values (:n) returning " + columnaId)
+                .param("n", nombre).query(Integer.class).single();
+    }
+
+    int producto(String codigo, int idMarca, int idCategoria) {
+        return jdbc.sql("""
+                        insert into tb_productos (codigo, nombre_producto, id_marca, id_categoria, cod_unidad_medida, precio_venta, comision_fija)
+                        values (:c, :c, :m, :k, 99, 10.00, 0.00) returning id_producto
+                        """)
+                .param("c", codigo).param("m", idMarca).param("k", idCategoria)
+                .query(Integer.class).single();
+    }
+
+    String productoJson(String codigo, int idMarca, int idCategoria) {
+        return """
+                { "nombreProducto": "Producto prueba %s", "codigo": %s, "descripcion": null, "idMarca": %d, "idCategoria": %d,
+                  "codUnidadMedida": 99, "precioVenta": 10.00, "comisionFija": 0.00, "stockMinimo": 0, "activo": true }
+                """.formatted(sufijo, codigo, idMarca, idCategoria);
+    }
+
     long bitacora(String modulo, String entidad, String nombre) {
+        return bitacora(modulo, "CREAR", entidad, nombre);
+    }
+
+    long bitacora(String modulo, String accion, String entidad, String nombre) {
         return jdbc.sql("""
                         select count(*) from tb_bitacora
-                         where modulo = :modulo and accion = 'CREAR' and entidad = :entidad and descripcion like :texto
+                         where modulo = :modulo and accion = :accion and entidad = :entidad and descripcion like :texto
                         """)
-                .param("modulo", modulo).param("entidad", entidad).param("texto", "%" + nombre)
+                .param("modulo", modulo).param("accion", accion).param("entidad", entidad).param("texto", "%" + nombre)
                 .query(Long.class).single();
+    }
+
+    long cuantos(String tabla, String columnaId, int id) {
+        return jdbc.sql("select count(*) from " + tabla + " where " + columnaId + " = :id").param("id", id).query(Long.class).single();
     }
 
     @Test
@@ -98,10 +132,178 @@ class EspecialidadesYCategoriasIT {
     }
 
     @Test
+    @WithMockUser(roles = "ADMINISTRADOR")
+    void corregirYBorrarUnaMarca() throws Exception {
+        int idMarca = nuevo("tb_marcas", "id_marca", "nombre_marca", "Aurora prueba " + sufijo);
+        int idOtra = nuevo("tb_marcas", "id_marca", "nombre_marca", "Élite prueba " + sufijo);
+        int idCategoria = nuevo("tb_categorias", "id_categoria", "nombre_categoria", "Cat marca " + sufijo);
+
+        renombrar("/api/marcas/" + idMarca, "nombreMarca", " Aurora Professional " + sufijo + " ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idMarca").value(idMarca))
+                .andExpect(jsonPath("$.nombreMarca").value("Aurora Professional " + sufijo));
+        renombrar("/api/marcas/" + idMarca, "nombreMarca", "aurora PROFESSIONAL " + sufijo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombreMarca").value("aurora PROFESSIONAL " + sufijo));
+        renombrar("/api/marcas/" + idMarca, "nombreMarca", "ELITE prueba " + sufijo)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("MARCA_DUPLICADA"))
+                .andExpect(jsonPath("$.campos.nombreMarca").value("Ya existe esta marca."))
+                .andExpect(jsonPath("$.idMarcaExistente").value(idOtra));
+        renombrar("/api/marcas/" + idMarca, "nombreMarca", " ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.nombreMarca").value("Escribe la marca"));
+        renombrar("/api/marcas/999999", "nombreMarca", "Nada " + sufijo).andExpect(status().isNotFound());
+        assertEquals(1L, bitacora("INVENTARIO", "EDITAR", "MARCA", "a Aurora Professional " + sufijo));
+
+        producto("MA1-" + sufijo, idMarca, idCategoria);
+        mvc.perform(delete("/api/marcas/" + idMarca))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("MARCA_EN_USO"))
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbiales la marca antes de borrarla."));
+        producto("MA2-" + sufijo, idMarca, idCategoria);
+        mvc.perform(delete("/api/marcas/" + idMarca))
+                .andExpect(jsonPath("$.mensaje").value("La usan 2 productos: cámbiales la marca antes de borrarla."));
+
+        mvc.perform(delete("/api/marcas/" + idOtra)).andExpect(status().isNoContent());
+        assertEquals(0L, cuantos("tb_marcas", "id_marca", idOtra));
+        assertEquals(1L, bitacora("INVENTARIO", "BORRAR", "MARCA", "Élite prueba " + sufijo));
+        mvc.perform(delete("/api/marcas/" + idOtra)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMINISTRADOR")
+    void corregirYBorrarUnaCategoria() throws Exception {
+        int idCategoria = nuevo("tb_categorias", "id_categoria", "nombre_categoria", "Capilar prueba " + sufijo);
+        int idOtra = nuevo("tb_categorias", "id_categoria", "nombre_categoria", "Uñas prueba " + sufijo);
+        int idMarca = nuevo("tb_marcas", "id_marca", "nombre_marca", "Marca cat " + sufijo);
+
+        renombrar("/api/categorias/" + idCategoria, "nombreCategoria", "Cuidado capilar " + sufijo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idCategoria").value(idCategoria))
+                .andExpect(jsonPath("$.nombreCategoria").value("Cuidado capilar " + sufijo));
+        renombrar("/api/categorias/" + idCategoria, "nombreCategoria", "UNAS PRUEBA " + sufijo)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CATEGORIA_DUPLICADA"))
+                .andExpect(jsonPath("$.campos.nombreCategoria").value("Ya existe esta categoría."));
+        renombrar("/api/categorias/" + idCategoria, "nombreCategoria", "x".repeat(41))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.nombreCategoria").value("Hasta 40 caracteres"));
+        renombrar("/api/categorias/999999", "nombreCategoria", "Nada " + sufijo).andExpect(status().isNotFound());
+        assertEquals(1L, bitacora("INVENTARIO", "EDITAR", "CATEGORIA", "a Cuidado capilar " + sufijo));
+
+        int idProducto = producto("CA1-" + sufijo, idMarca, idCategoria);
+        jdbc.sql("update tb_productos set activo = false where id_producto = :id").param("id", idProducto).update();
+        mvc.perform(delete("/api/categorias/" + idCategoria))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CATEGORIA_EN_USO"))
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbiales la categoría antes de borrarla."));
+
+        mvc.perform(delete("/api/categorias/" + idOtra)).andExpect(status().isNoContent());
+        assertEquals(0L, cuantos("tb_categorias", "id_categoria", idOtra));
+        assertEquals(1L, bitacora("INVENTARIO", "BORRAR", "CATEGORIA", "Uñas prueba " + sufijo));
+        mvc.perform(delete("/api/categorias/999999")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMINISTRADOR")
+    void corregirYBorrarUnaEspecialidad() throws Exception {
+        int idEspecialidad = nuevo("tb_especialidades", "id_especialidad", "nombre_especialidad", "Uñas prueba " + sufijo);
+        int idOtra = nuevo("tb_especialidades", "id_especialidad", "nombre_especialidad", "Pestañas prueba " + sufijo);
+        int idEmpleada = jdbc.sql("""
+                        insert into tb_empleados (nombre_empleado, apellido, puesto, fecha_ingreso, sueldo_base_mensual)
+                        values ('Aaa Especial', :apellido, 'Estilista', date '2026-01-01', 400.00) returning id_empleado
+                        """)
+                .param("apellido", sufijo).query(Integer.class).single();
+        jdbc.sql("insert into tb_empleado_especialidad (id_empleado, id_especialidad) values (:e, :s)")
+                .param("e", idEmpleada).param("s", idEspecialidad).update();
+
+        renombrar("/api/especialidades/" + idEspecialidad, "nombreEspecialidad", "Uñas y pedicura " + sufijo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idEspecialidad").value(idEspecialidad))
+                .andExpect(jsonPath("$.nombreEspecialidad").value("Uñas y pedicura " + sufijo))
+                .andExpect(jsonPath("$.empleados", hasSize(1)))
+                .andExpect(jsonPath("$.empleados[0].idEmpleado").value(idEmpleada));
+        renombrar("/api/especialidades/" + idEspecialidad, "nombreEspecialidad", "PESTANAS prueba " + sufijo)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESPECIALIDAD_DUPLICADA"))
+                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Ya existe esta especialidad."));
+        renombrar("/api/especialidades/" + idEspecialidad, "nombreEspecialidad", null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Escribe la especialidad"));
+        renombrar("/api/especialidades/999999", "nombreEspecialidad", "Nada " + sufijo).andExpect(status().isNotFound());
+        assertEquals(1L, bitacora("SERVICIOS", "EDITAR", "ESPECIALIDAD", "a Uñas y pedicura " + sufijo));
+
+        mvc.perform(delete("/api/especialidades/" + idEspecialidad))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESPECIALIDAD_EN_USO"))
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 empleada: cámbiales la especialidad antes de borrarla."));
+        for (boolean activo : new boolean[] {true, false}) {
+            jdbc.sql("insert into tb_servicios (nombre_servicio, id_especialidad, precio, activo) values (:n, :e, 20, :a)")
+                    .param("n", "Servicio " + activo + " " + sufijo).param("e", idEspecialidad).param("a", activo).update();
+        }
+        mvc.perform(delete("/api/especialidades/" + idEspecialidad))
+                .andExpect(jsonPath("$.mensaje").value(
+                        "La usan 2 servicios (con los inactivos) y 1 empleada: cámbiales la especialidad antes de borrarla."));
+
+        mvc.perform(delete("/api/especialidades/" + idOtra)).andExpect(status().isNoContent());
+        assertEquals(0L, cuantos("tb_especialidades", "id_especialidad", idOtra));
+        assertEquals(1L, bitacora("SERVICIOS", "BORRAR", "ESPECIALIDAD", "Pestañas prueba " + sufijo));
+        mvc.perform(delete("/api/especialidades/" + idOtra)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMINISTRADOR")
+    void elCodigoDelProductoEsOpcional() throws Exception {
+        int idMarca = nuevo("tb_marcas", "id_marca", "nombre_marca", "Marca código " + sufijo);
+        int idCategoria = nuevo("tb_categorias", "id_categoria", "nombre_categoria", "Cat código " + sufijo);
+        int mayor = jdbc.sql("""
+                        select coalesce(max(cast(substring(codigo from 3) as integer)), 0)
+                          from tb_productos where codigo ~* '^P-[0-9]{1,9}$'
+                        """).query(Integer.class).single();
+        producto("p-" + String.format("%04d", mayor + 3), idMarca, idCategoria);
+        producto("P-12A" + sufijo, idMarca, idCategoria);
+        String primero = "P-%04d".formatted(mayor + 4);
+        String segundo = "P-%04d".formatted(mayor + 5);
+
+        String respuesta = mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("null", idMarca, idCategoria)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value(primero))
+                .andReturn().getResponse().getContentAsString();
+        Integer idProducto = JsonPath.read(respuesta, "$.idProducto");
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("\"  \"", idMarca, idCategoria)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value(segundo));
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("\"MI-" + sufijo + "\"", idMarca, idCategoria)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value("MI-" + sufijo));
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("\"" + primero.toLowerCase() + "\"", idMarca, idCategoria)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("PRODUCTO_DUPLICADO"));
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("\"con espacio\"", idMarca, idCategoria)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigo").value("Solo letras, números y guiones"));
+
+        mvc.perform(put("/api/productos/" + idProducto).contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("null", idMarca, idCategoria)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(primero));
+    }
+
+    @Test
     @WithMockUser(roles = "RECEPCIONISTA")
     void recepcionNoAgrega() throws Exception {
         crear("/api/especialidades", "nombreEspecialidad", "No " + sufijo).andExpect(status().isForbidden());
         crear("/api/categorias", "nombreCategoria", "No " + sufijo).andExpect(status().isForbidden());
+        for (String ruta : new String[] {"/api/marcas/1", "/api/categorias/1", "/api/especialidades/1"}) {
+            mvc.perform(put(ruta).contentType(MediaType.APPLICATION_JSON).content("{ \"nombreMarca\": \"x\", \"nombreCategoria\": \"x\", \"nombreEspecialidad\": \"x\" }")).andExpect(status().isForbidden());
+            mvc.perform(delete(ruta)).andExpect(status().isForbidden());
+        }
     }
 
     @Test

@@ -56,7 +56,6 @@ public class ProductoService {
         return convertirADetalle(buscar(idProducto));
     }
 
-    //Lo usa Compras para validar cada línea de producto (que exista y esté activo)
     public String problemaParaComprar(Integer idProducto) {
         if (idProducto == null) return "falta el producto.";
         ProductoEntity p = repo.findById(idProducto).orElse(null);
@@ -73,6 +72,7 @@ public class ProductoService {
         validar(dto, null);
         ProductoEntity p = new ProductoEntity();
         convertirAEntity(dto, p);
+        if (p.getCodigo() == null) p.setCodigo(consultas.siguienteCodigo());
         repo.save(p);
         bitacora.registrarCambios(BitacoraService.INVENTARIO, "CREAR", ENTIDAD, p.getIdProducto(),
                 "Creó el producto " + p.getNombreProducto(), null, datosBitacora(p));
@@ -84,7 +84,9 @@ public class ProductoService {
         ProductoEntity p = buscar(idProducto);
         validar(dto, idProducto);
         Map<String, Object> antes = datosBitacora(p);
+        String codigoActual = p.getCodigo();
         convertirAEntity(dto, p);
+        if (p.getCodigo() == null) p.setCodigo(codigoActual);
         bitacora.registrarCambios(BitacoraService.INVENTARIO, "EDITAR", ENTIDAD, idProducto,
                 "Editó el producto " + p.getNombreProducto(), antes, datosBitacora(p));
         return convertirADetalle(p);
@@ -148,7 +150,9 @@ public class ProductoService {
         if (!campos.isEmpty()) {
             throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
         }
-        repo.findFirstByCodigoIgnoreCase(Texto.limpio(dto.codigo()))
+        String codigo = Texto.limpio(dto.codigo());
+        if (codigo == null) return;
+        repo.findFirstByCodigoIgnoreCase(codigo)
                 .filter(otro -> !otro.getIdProducto().equals(idActual))
                 .ifPresent(otro -> {
                     throw new ConflictoException(

@@ -9,11 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -33,5 +29,18 @@ public class EspecialidadController {
     @PreAuthorize(Permisos.ADMIN)
     public ResponseEntity<EspecialidadDTO> crear(@Valid @RequestBody EspecialidadRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize(Permisos.ADMIN)
+    public EspecialidadDTO renombrar(@PathVariable int id, @Valid @RequestBody EspecialidadRequest dto) {
+        return service.renombrar(id, dto);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize(Permisos.ADMIN)
+    public ResponseEntity<Void> borrar(@PathVariable int id) {
+        service.borrar(id);
+        return ResponseEntity.noContent().build();
     }
 }

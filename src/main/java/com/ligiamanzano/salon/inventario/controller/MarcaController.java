@@ -30,4 +30,17 @@ public class MarcaController {
     public ResponseEntity<MarcaDTO> crear(@Valid @RequestBody MarcaRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
+
+    @PutMapping("/{id}")
+    @PreAuthorize(Permisos.ADMIN)
+    public MarcaDTO renombrar(@PathVariable int id, @Valid @RequestBody MarcaRequest dto) {
+        return service.renombrar(id, dto);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize(Permisos.ADMIN)
+    public ResponseEntity<Void> borrar(@PathVariable int id) {
+        service.borrar(id);
+        return ResponseEntity.noContent().build();
+    }
 }
