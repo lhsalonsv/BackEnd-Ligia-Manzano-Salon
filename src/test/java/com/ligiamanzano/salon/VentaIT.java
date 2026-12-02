@@ -1,7 +1,9 @@
 package com.ligiamanzano.salon;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.facturacion.EsquemasDte;
+import com.ligiamanzano.salon.facturacion.service.DiasHabiles;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -22,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +49,7 @@ class VentaIT {
 
     String sufijo;
     Authentication sesion;
+    int idUsuario;
     int idCaja;
     short efectivo;
     short tarjeta;
@@ -80,6 +84,7 @@ class VentaIT {
         u.setIdRol(Rol.RECEPCIONISTA.getId());
         u.setActivo(true);
         u = usuarios.save(u);
+        idUsuario = u.getIdUsuario();
         sesion = UsernamePasswordAuthenticationToken.authenticated(
                 new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), Rol.RECEPCIONISTA, false, UUID.randomUUID()),
                 null, List.of(new SimpleGrantedAuthority("ROLE_RECEPCIONISTA")));
@@ -185,6 +190,23 @@ class VentaIT {
     void cumpleElEsquema(int idVenta) throws Exception {
         String json = jdbc.sql("select json_dte::text from tb_dtes where id_venta = :v").param("v", idVenta).query(String.class).single();
         assertEquals("", EsquemasDte.errores(json), json);
+    }
+
+    ResultActions detalle(int idDte) throws Exception {
+        return mvc.perform(get("/api/dtes/" + idDte).with(authentication(sesion)));
+    }
+
+    int cobrarYDarElDte(String json) throws Exception {
+        int idVenta = JsonPath.read(cobrar(json).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.idVenta");
+        return (int) contar("select id_dte::bigint from tb_dtes where id_venta = :v", "v", idVenta);
+    }
+
+    void sellar(int idDte) {
+        jdbc.sql("""
+                update tb_dtes set estado = 'PROCESADO', sello_recibido = '2026SELLODEPRUEBA' || id_dte, fh_procesamiento = now(),
+                                   dte_firmado = 'firma.de.prueba'
+                 where id_dte = :d
+                """).param("d", idDte).update();
     }
 
     long contar(String sql, Object... pares) {
@@ -469,6 +491,160 @@ class VentaIT {
         cobrar(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
+    }
+
+    @Test
+    void elDetalleDeUnaFactura() throws Exception {
+        int idDte = cobrarYDarElDte(venta("01", null, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "60.00", null, null)));
+        String numero = jdbc.sql("select numero_control from tb_dtes where id_dte = :d").param("d", idDte).query(String.class).single();
+        detalle(idDte)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idDte").value(idDte))
+                .andExpect(jsonPath("$.tipoDte").value("01"))
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.cobradoPor").value("Prueba POS"))
+                .andExpect(jsonPath("$.totalPagar").value(60.00))
+                .andExpect(jsonPath("$.lineas.length()").value(2))
+                .andExpect(jsonPath("$.lineas[0].tipo").value("SERVICIO"))
+                .andExpect(jsonPath("$.lineas[0].descripcion").value("Corte POS " + sufijo))
+                .andExpect(jsonPath("$.lineas[0].venta").value(35.00))
+                .andExpect(jsonPath("$.lineas[0].empleado").value("Karla " + sufijo + " POS"))
+                .andExpect(jsonPath("$.lineas[1].tipo").value("PRODUCTO"))
+                .andExpect(jsonPath("$.lineas[1].cantidad").value(2))
+                .andExpect(jsonPath("$.lineas[1].acreditada").value(0))
+                .andExpect(jsonPath("$.pagos.length()").value(1))
+                .andExpect(jsonPath("$.pagos[0].idFormaPago").value((int) efectivo))
+                .andExpect(jsonPath("$.pagos[0].monto").value(60.00))
+                .andExpect(jsonPath("$.anulacion.hasta").value(nullValue()))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("SIN_SELLO"))
+                .andExpect(jsonPath("$.notaCredito").value(nullValue()))
+                .andExpect(jsonPath("$.notasCredito.length()").value(0))
+                .andExpect(jsonPath("$.invalidacion").value(nullValue()))
+                .andExpect(jsonPath("$.responsable").value(nullValue()))
+                .andExpect(jsonPath("$.ubicacion.emisor").value(containsString(", ")))
+                .andExpect(jsonPath("$.ubicacion.receptor").value(nullValue()))
+                .andExpect(jsonPath("$.json.identificacion.numeroControl").value(numero))
+                .andExpect(jsonPath("$.json.receptor").value(nullValue()))
+                .andExpect(jsonPath("$.json.firmaElectronica").value(nullValue()));
+
+        sellar(idDte);
+        String dui = String.format("9%07d-1", Integer.parseInt(sufijo));
+        jdbc.sql("update tb_empleados set id_usuario = :u, dui = :d where id_empleado = :e")
+                .param("u", idUsuario).param("d", dui).param("e", karla).update();
+        detalle(idDte)
+                .andExpect(jsonPath("$.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.selloRecibido").value("2026SELLODEPRUEBA" + idDte))
+                .andExpect(jsonPath("$.anulacion.hasta").value(Fechas.hoy().plusMonths(3).toString()))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.responsable.nombre").value("Karla " + sufijo + " POS"))
+                .andExpect(jsonPath("$.responsable.tipoDocumento").value("13"))
+                .andExpect(jsonPath("$.responsable.numDocumento").value(dui))
+                .andExpect(jsonPath("$.json.firmaElectronica").value("firma.de.prueba"))
+                .andExpect(jsonPath("$.json.selloRecibido").value("2026SELLODEPRUEBA" + idDte));
+
+        jdbc.sql("""
+                insert into tb_dtes_invalidaciones (id_dte, codigo_generacion, fec_emi, hor_emi, tipo_anulacion, motivo_anulacion,
+                                                    nombre_responsable, tip_doc_responsable, num_doc_responsable,
+                                                    nombre_solicita, tip_doc_solicita, num_doc_solicita, id_usuario)
+                values (:d, gen_random_uuid(), current_date, localtime, 2, 'La clienta no se llevó el producto',
+                        'Karla', '13', :dui, 'Cliente', '13', '00000000-0', :u)
+                """).param("d", idDte).param("dui", dui).param("u", idUsuario).update();
+        detalle(idDte)
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("ANULADO"))
+                .andExpect(jsonPath("$.invalidacion.tipoAnulacion").value(2))
+                .andExpect(jsonPath("$.invalidacion.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.invalidacion.motivo").value("La clienta no se llevó el producto"))
+                .andExpect(jsonPath("$.invalidacion.reemplazo").value(nullValue()));
+
+        mvc.perform(get("/api/dtes/0").with(authentication(sesion)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("No se encontró el documento."));
+    }
+
+    @Test
+    void elCreditoFiscalYSuNotaDeCredito() throws Exception {
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "59.99", null, null)));
+        sellar(idCcf);
+        LocalDate hoy = Fechas.hoy();
+        detalle(idCcf)
+                .andExpect(jsonPath("$.lineas[0].venta").value(30.97))
+                .andExpect(jsonPath("$.lineas[1].venta").value(22.12))
+                .andExpect(jsonPath("$.anulacion.hasta").value(DiasHabiles.decimoHabilDelMesSiguiente(hoy).toString()))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.notaCredito.hasta").value(hoy.plusMonths(3).toString()))
+                .andExpect(jsonPath("$.notaCredito.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.ubicacion.receptor").value(containsString(", ")))
+                .andExpect(jsonPath("$.idCliente").value(conNit));
+
+        List<Integer> lineas = jdbc.sql("select id_detalle_venta from tb_detalle_ventas d join tb_dtes t on t.id_venta = d.id_venta "
+                        + "where t.id_dte = :d order by id_detalle_venta").param("d", idCcf).query(Integer.class).list();
+        int idNc = insertar("""
+                insert into tb_dtes (id_emisor, id_cliente, id_usuario, id_dte_relacionado, tipo_dte, version, ambiente, codigo_generacion,
+                                     numero_control, fec_emi, hor_emi, receptor_tipo_documento, receptor_num_documento, receptor_nrc,
+                                     receptor_nombre, total_gravada, total_iva, total_pagar, json_dte, estado, sello_recibido,
+                                     fh_procesamiento, tipo_ingreso_renta)
+                select id_emisor, id_cliente, id_usuario, id_dte, '05', 3, ambiente, gen_random_uuid(),
+                       'DTE-05-M001P001-' || lpad(:n, 15, '0'), fec_emi, hor_emi, receptor_tipo_documento, receptor_num_documento,
+                       receptor_nrc, receptor_nombre, 22.12, 2.88, 25.00,
+                       jsonb_build_object('emisor', json_dte->'emisor', 'receptor', json_dte->'receptor',
+                                          'cuerpoDocumento', jsonb_build_array(jsonb_build_object(
+                                              'numItem', 1, 'tipoItem', 1, 'descripcion', 'Shampoo devuelto', 'cantidad', 2,
+                                              'precioUni', 11.06, 'montoDescu', 0, 'ventaGravada', 22.12))),
+                       'PROCESADO', 'SELLONC', now(), tipo_ingreso_renta
+                  from tb_dtes where id_dte = :d
+                returning id_dte
+                """, "n", "9" + sufijo, "d", idCcf);
+        jdbc.sql("insert into tb_nc_detalle (id_dte, id_detalle_venta, cantidad, monto_sin_iva) values (:nc, :l, 2, 22.12)")
+                .param("nc", idNc).param("l", lineas.get(1)).update();
+        detalle(idCcf)
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("TIENE_NC"))
+                .andExpect(jsonPath("$.lineas[0].acreditada").value(0))
+                .andExpect(jsonPath("$.lineas[1].acreditada").value(2))
+                .andExpect(jsonPath("$.notaCredito.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.notasCredito.length()").value(1))
+                .andExpect(jsonPath("$.notasCredito[0].idDte").value(idNc))
+                .andExpect(jsonPath("$.notasCredito[0].totalPagar").value(25.00));
+
+        detalle(idNc)
+                .andExpect(jsonPath("$.tipoDte").value("05"))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("NOTA_CREDITO"))
+                .andExpect(jsonPath("$.notaCredito").value(nullValue()))
+                .andExpect(jsonPath("$.pagos.length()").value(0))
+                .andExpect(jsonPath("$.relacionado.idDte").value(idCcf))
+                .andExpect(jsonPath("$.relacionado.tipoDte").value("03"))
+                .andExpect(jsonPath("$.lineas.length()").value(1))
+                .andExpect(jsonPath("$.lineas[0].idDetalleVenta").value(lineas.get(1)))
+                .andExpect(jsonPath("$.lineas[0].tipo").value("PRODUCTO"))
+                .andExpect(jsonPath("$.lineas[0].descripcion").value("Shampoo devuelto"));
+
+        jdbc.sql("insert into tb_nc_detalle (id_dte, id_detalle_venta, cantidad, monto_sin_iva) values (:nc, :l, 1, 30.97)")
+                .param("nc", idNc).param("l", lineas.get(0)).update();
+        detalle(idCcf).andExpect(jsonPath("$.notaCredito.bloqueo").value("TODO_ACREDITADO"));
+
+        jdbc.sql("update tb_dtes set estado = 'INVALIDADO' where id_dte = :nc").param("nc", idNc).update();
+        detalle(idCcf)
+                .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.lineas[1].acreditada").value(0))
+                .andExpect(jsonPath("$.notaCredito.bloqueo").value(nullValue()));
+    }
+
+    @Test
+    void unRechazoTraeLoQueDijoHacienda() throws Exception {
+        int idDte = cobrarYDarElDte(venta("01", sinNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
+        jdbc.sql("update tb_dtes set estado = 'RECHAZADO' where id_dte = :d").param("d", idDte).update();
+        jdbc.sql("""
+                insert into tb_dtes_transmisiones (id_dte, intento, servicio, http_status, estado, descripcion_msg, observaciones, fh_procesamiento)
+                values (:d, 1, 'RECEPCION', 200, 'RECHAZADO', 'RECEPTOR INVALIDO', '["Revisa el correo de la clienta"]', now())
+                """).param("d", idDte).update();
+        detalle(idDte)
+                .andExpect(jsonPath("$.estado").value("RECHAZADO"))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("SIN_SELLO"))
+                .andExpect(jsonPath("$.rechazo.descripcionMsg").value("RECEPTOR INVALIDO"))
+                .andExpect(jsonPath("$.rechazo.observaciones[0]").value("Revisa el correo de la clienta"))
+                .andExpect(jsonPath("$.rechazo.corregirHasta").value(notNullValue()))
+                .andExpect(jsonPath("$.json.receptor.nombre").value(startsWith("Carmen")));
     }
 
     @Test
