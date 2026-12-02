@@ -29,8 +29,12 @@ public class DteService {
 
     public static final String FACTURA = "01";
     public static final String CREDITO_FISCAL = "03";
+    public static final String NOTA_CREDITO = "05";
     private static final int VERSION_FACTURA = 2;
     private static final int VERSION_CREDITO_FISCAL = 4;
+    private static final int VERSION_NOTA_CREDITO = 4;
+    private static final String NIT = "36";
+    private static final int GENERACION_ELECTRONICA = 2;
     private static final String PENDIENTE = "PENDIENTE";
     private static final String IVA = "20";
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2);
@@ -42,6 +46,9 @@ public class DteService {
     public record Pago(String codigo, BigDecimal monto, String referencia) {}
 
     public record Venta(int idVenta, String tipoDte, Integer idCliente, List<Item> items, BigDecimal iva, BigDecimal total, List<Pago> pagos) {}
+
+    public record NotaCredito(int idCcf, Integer idCliente, String codigoCcf, LocalDate fecEmiCcf, Map<String, Object> receptorCcf,
+                              List<Item> items, BigDecimal subtotal, BigDecimal iva, BigDecimal total, String motivo) {}
 
     public record Emitido(int idDte, String tipoDte, String numeroControl, String codigoGeneracion, String estado,
                           String selloRecibido, LocalDate fecEmi, LocalTime horEmi) {}
@@ -60,18 +67,18 @@ public class DteService {
     public Emitido emitirDeVenta(Venta v) {
         Emisor emisor = emisorParaFacturar();
         boolean factura = FACTURA.equals(v.tipoDte());
-        OffsetDateTime ahora = Fechas.local(java.time.Instant.now()).truncatedTo(ChronoUnit.SECONDS);
+        OffsetDateTime ahora = ahora();
         LocalDate fecEmi = ahora.toLocalDate();
         LocalTime horEmi = ahora.toLocalTime();
-        long numero = correlativos.siguiente(emisor.idEmisor(), emisor.codEstable(), fecEmi.getYear());
-        String numeroControl = "DTE-" + v.tipoDte() + "-" + emisor.codEstable() + emisor.codPuntoVenta() + "-" + String.format("%015d", numero);
+        String numeroControl = numeroControl(emisor, v.tipoDte(), fecEmi);
         UUID codigo = UUID.randomUUID();
         Receptor receptor = v.idCliente() == null ? null : repo.receptor(v.idCliente()).orElse(null);
 
         BigDecimal totalGravada = v.items().stream().map(Item::ventaGravada).reduce(CERO, BigDecimal::add);
         BigDecimal totalDescu = v.items().stream().map(Item::montoDescu).reduce(CERO, BigDecimal::add);
         Map<String, Object> documento = new LinkedHashMap<>();
-        documento.put("identificacion", identificacion(factura, emisor.ambiente(), numeroControl, codigo, fecEmi, horEmi));
+        documento.put("identificacion", identificacion(v.tipoDte(), factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL, emisor.ambiente(),
+                numeroControl, codigo, fecEmi, horEmi));
         documento.put("documentoRelacionado", null);
         documento.put("emisor", emisor(emisor));
         documento.put("receptor", factura ? (receptor == null ? null : receptorFactura(receptor)) : receptorCredito(receptor));
@@ -81,7 +88,7 @@ public class DteService {
         documento.put("resumen", resumen(factura, totalGravada, totalDescu, v.iva(), v.total(), v.pagos()));
         documento.put("apendice", null);
 
-        int idDte = repo.insertar(new NuevoDte(v.idVenta(), emisor.idEmisor(), v.idCliente(), UsuarioActual.id(), v.tipoDte(),
+        int idDte = repo.insertar(new NuevoDte(v.idVenta(), null, emisor.idEmisor(), v.idCliente(), UsuarioActual.id(), v.tipoDte(),
                 factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL, emisor.ambiente(), codigo, numeroControl, fecEmi, horEmi,
                 receptor == null || !factura || receptor.numDocumento() == null ? null : receptor.tipoDocumento(),
                 receptor == null ? null : factura ? (receptor.tipoDocumento() == null ? null : receptor.numDocumento()) : receptor.nit(),
@@ -94,12 +101,132 @@ public class DteService {
         return new Emitido(idDte, v.tipoDte(), numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
     }
 
-    private static Map<String, Object> identificacion(boolean factura, String ambiente, String numeroControl, UUID codigo,
+    @Transactional
+    public Emitido emitirNotaCredito(NotaCredito nc) {
+        Emisor emisor = emisorParaFacturar();
+        OffsetDateTime ahora = ahora();
+        LocalDate fecEmi = ahora.toLocalDate();
+        LocalTime horEmi = ahora.toLocalTime();
+        String numeroControl = numeroControl(emisor, NOTA_CREDITO, fecEmi);
+        UUID codigo = UUID.randomUUID();
+        Map<String, Object> receptor = receptorNotaCredito(nc.receptorCcf());
+        BigDecimal totalDescu = nc.items().stream().map(Item::montoDescu).reduce(CERO, BigDecimal::add);
+
+        Map<String, Object> relacionado = new LinkedHashMap<>();
+        relacionado.put("tipoDocumento", CREDITO_FISCAL);
+        relacionado.put("tipoGeneracion", GENERACION_ELECTRONICA);
+        relacionado.put("numeroDocumento", nc.codigoCcf());
+        relacionado.put("fechaEmision", nc.fecEmiCcf().toString());
+
+        Map<String, Object> emisorNc = emisor(emisor);
+        emisorNc.remove("codEstable");
+        emisorNc.remove("codPuntoVenta");
+
+        Map<String, Object> documento = new LinkedHashMap<>();
+        documento.put("identificacion", identificacion(NOTA_CREDITO, VERSION_NOTA_CREDITO, emisor.ambiente(), numeroControl, codigo,
+                fecEmi, horEmi));
+        documento.put("documentoRelacionado", List.of(relacionado));
+        documento.put("emisor", emisorNc);
+        documento.put("receptor", receptor);
+        documento.put("ventaTercero", null);
+        documento.put("cuerpoDocumento", cuerpoNotaCredito(nc.items(), nc.codigoCcf()));
+        documento.put("resumen", resumenNotaCredito(nc.subtotal(), totalDescu, nc.iva(), nc.total(), nc.motivo()));
+        documento.put("apendice", null);
+
+        int idDte = repo.insertar(new NuevoDte(null, nc.idCcf(), emisor.idEmisor(), nc.idCliente(), UsuarioActual.id(), NOTA_CREDITO,
+                VERSION_NOTA_CREDITO, emisor.ambiente(), codigo, numeroControl, fecEmi, horEmi,
+                receptor == null ? null : NIT,
+                receptor == null ? null : (String) receptor.get("numDocumento"),
+                receptor == null ? null : (String) receptor.get("nrc"),
+                receptor == null ? null : (String) receptor.get("nombre"),
+                receptor == null ? null : (String) receptor.get("correo"),
+                nc.subtotal(), nc.iva(), nc.total(),
+                parametros.numero(ParametroService.RENTA_TIPO_INGRESO).intValue(),
+                json.writeValueAsString(documento)));
+        return new Emitido(idDte, NOTA_CREDITO, numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
+    }
+
+    private static OffsetDateTime ahora() {
+        return Fechas.local(java.time.Instant.now()).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private String numeroControl(Emisor emisor, String tipoDte, LocalDate fecEmi) {
+        long numero = correlativos.siguiente(emisor.idEmisor(), emisor.codEstable(), fecEmi.getYear());
+        return "DTE-" + tipoDte + "-" + emisor.codEstable() + emisor.codPuntoVenta() + "-" + String.format("%015d", numero);
+    }
+
+    private static Map<String, Object> receptorNotaCredito(Map<String, Object> ccf) {
+        if (ccf == null) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("tipoDocumento", NIT);
+        m.put("numDocumento", ccf.get("nit"));
+        m.put("nrc", ccf.get("nrc"));
+        m.put("nombre", ccf.get("nombre"));
+        m.put("codActividad", ccf.get("codActividad"));
+        m.put("descActividad", ccf.get("descActividad"));
+        m.put("nombreComercial", ccf.get("nombreComercial"));
+        m.put("direccion", ccf.get("direccion"));
+        m.put("telefono", ccf.get("telefono"));
+        m.put("correo", ccf.get("correo"));
+        return m;
+    }
+
+    private static List<Map<String, Object>> cuerpoNotaCredito(List<Item> items, String codigoCcf) {
+        List<Map<String, Object>> lineas = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("numItem", i + 1);
+            m.put("tipoItem", it.tipoItem());
+            m.put("numeroDocumento", codigoCcf);
+            m.put("cantidad", it.cantidad());
+            m.put("codigo", it.codigo());
+            m.put("codTributo", null);
+            m.put("uniMedida", it.uniMedida());
+            m.put("descripcion", it.descripcion());
+            m.put("precioUni", it.precioUni());
+            m.put("montoDescu", it.montoDescu());
+            m.put("ventaNoSuj", CERO);
+            m.put("ventaExenta", CERO);
+            m.put("ventaGravada", it.ventaGravada());
+            m.put("tributos", List.of(IVA));
+            m.put("noGravado", CERO);
+            m.put("ivaPerci", CERO);
+            m.put("totalIva", it.ivaItem());
+            m.put("ivaRete", CERO);
+            lineas.add(m);
+        }
+        return lineas;
+    }
+
+    private static Map<String, Object> resumenNotaCredito(BigDecimal subtotal, BigDecimal totalDescu, BigDecimal iva, BigDecimal total,
+                                                          String motivo) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("totalNoSuj", CERO);
+        m.put("totalExenta", CERO);
+        m.put("totalGravada", subtotal);
+        m.put("subTotalVentas", subtotal);
+        m.put("totalDescu", totalDescu);
+        m.put("tributos", List.of(tributoIva(iva)));
+        m.put("montoTotalOperacion", total);
+        m.put("ivaPerci", CERO);
+        m.put("totalIva", iva);
+        m.put("ivaRete", CERO);
+        m.put("totalNoGravado", CERO);
+        m.put("totalPagar", total);
+        m.put("totalLetras", NumeroALetras.dolares(total));
+        m.put("condicionOperacion", 1);
+        m.put("observaciones", motivo);
+        m.put("codigoRetencionMH", null);
+        return m;
+    }
+
+    private static Map<String, Object> identificacion(String tipoDte, int version, String ambiente, String numeroControl, UUID codigo,
                                                       LocalDate fecEmi, LocalTime horEmi) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("version", factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL);
+        m.put("version", version);
         m.put("ambiente", ambiente);
-        m.put("tipoDte", factura ? FACTURA : CREDITO_FISCAL);
+        m.put("tipoDte", tipoDte);
         m.put("numeroControl", numeroControl);
         m.put("codigoGeneracion", codigo.toString().toUpperCase(Locale.ROOT));
         m.put("tipoModelo", 1);
@@ -109,6 +236,7 @@ public class DteService {
         m.put("fecEmi", fecEmi.toString());
         m.put("horEmi", horEmi.format(HORA));
         m.put("tipoMoneda", "USD");
+        if (NOTA_CREDITO.equals(tipoDte)) m.put("fusion", null);
         return m;
     }
 

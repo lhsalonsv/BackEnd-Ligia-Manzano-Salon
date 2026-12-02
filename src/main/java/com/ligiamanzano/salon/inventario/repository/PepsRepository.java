@@ -1,6 +1,7 @@
 package com.ligiamanzano.salon.inventario.repository;
 
 import com.ligiamanzano.salon.inventario.service.Peps.LoteDisponible;
+import com.ligiamanzano.salon.inventario.service.Peps.Salida;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -28,6 +29,23 @@ public class PepsRepository {
                 .param("idProducto", idProducto)
                 .query((rs, n) -> new LoteDisponible(
                         rs.getInt("id_lote"), rs.getInt("cantidad_disponible"), rs.getBigDecimal("costo_unitario")))
+                .list();
+    }
+
+    public List<Salida> salidasPorDevolver(int idDetalleVenta) {
+        return jdbc.sql("""
+                        select k.id_lote, k.costo_unitario,
+                               -sum(k.cantidad) - coalesce((select sum(d.cantidad) from tb_movimientos_inventario d
+                                                              join tb_nc_detalle nd on nd.id_nc_detalle = d.id_nc_detalle
+                                                             where nd.id_detalle_venta = :d and d.id_lote = k.id_lote), 0) as quedan,
+                               max(k.id_movimiento) as ultimo
+                          from tb_movimientos_inventario k
+                         where k.id_detalle_venta = :d and k.tipo = 'SALIDA_VENTA'
+                         group by k.id_lote, k.costo_unitario
+                         order by ultimo desc
+                        """)
+                .param("d", idDetalleVenta)
+                .query((rs, n) -> new Salida(rs.getInt("id_lote"), rs.getInt("quedan"), rs.getBigDecimal("costo_unitario")))
                 .list();
     }
 

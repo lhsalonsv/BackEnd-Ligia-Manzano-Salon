@@ -26,7 +26,7 @@ public class DteEmisionRepository {
                            String nit, String nrc, String codActividad, String descActividad, Direccion direccion,
                            String telefono, String correo) {}
 
-    public record NuevoDte(int idVenta, int idEmisor, Integer idCliente, int idUsuario, String tipoDte, int version, String ambiente,
+    public record NuevoDte(Integer idVenta, Integer idDteRelacionado, int idEmisor, Integer idCliente, int idUsuario, String tipoDte, int version, String ambiente,
                            UUID codigoGeneracion, String numeroControl, LocalDate fecEmi, LocalTime horEmi,
                            String receptorTipoDocumento, String receptorNumDocumento, String receptorNrc, String receptorNombre,
                            String receptorCorreo, BigDecimal totalGravada, BigDecimal totalIva, BigDecimal totalPagar,
@@ -77,16 +77,16 @@ public class DteEmisionRepository {
 
     public int insertar(NuevoDte d) {
         return jdbc.sql("""
-                        insert into tb_dtes (id_venta, id_emisor, id_cliente, id_usuario, tipo_dte, version, ambiente, codigo_generacion,
+                        insert into tb_dtes (id_venta, id_dte_relacionado, id_emisor, id_cliente, id_usuario, tipo_dte, version, ambiente, codigo_generacion,
                                              numero_control, fec_emi, hor_emi, receptor_tipo_documento, receptor_num_documento,
                                              receptor_nrc, receptor_nombre, receptor_correo, total_gravada, total_iva, total_pagar,
                                              tipo_ingreso_renta, json_dte, estado)
-                        values (:venta, :emisor, :cliente, :usuario, :tipo, :version, :ambiente, :codigo, :numero, :fecEmi, :horEmi,
+                        values (:venta, :relacionado, :emisor, :cliente, :usuario, :tipo, :version, :ambiente, :codigo, :numero, :fecEmi, :horEmi,
                                 :recTipo, :recNum, :recNrc, :recNombre, :recCorreo, :gravada, :iva, :pagar, :ingreso,
                                 cast(:json as jsonb), 'PENDIENTE')
                         returning id_dte
                         """)
-                .param("venta", d.idVenta()).param("emisor", d.idEmisor()).param("cliente", d.idCliente()).param("usuario", d.idUsuario())
+                .param("venta", d.idVenta()).param("relacionado", d.idDteRelacionado()).param("emisor", d.idEmisor()).param("cliente", d.idCliente()).param("usuario", d.idUsuario())
                 .param("tipo", d.tipoDte()).param("version", d.version()).param("ambiente", d.ambiente())
                 .param("codigo", d.codigoGeneracion()).param("numero", d.numeroControl())
                 .param("fecEmi", d.fecEmi()).param("horEmi", d.horEmi())

@@ -29,6 +29,7 @@ public class InventarioService {
     public static final String SALIDA_VENTA = "SALIDA_VENTA";
     public static final String SALIDA_AJUSTE = "SALIDA_AJUSTE";
     public static final String USO_SALON = "USO_SALON";
+    public static final String DEVOLUCION_NC = "DEVOLUCION_NC";
 
     private final LoteRepository loteRepo;
     private final MovimientoInventarioRepository movimientoRepo;
@@ -72,8 +73,28 @@ public class InventarioService {
         return costo.setScale(2, RoundingMode.HALF_UP);
     }
 
+    @Transactional
+    public void devolver(int idProducto, int idDetalleVenta, int idNcDetalle, int cantidad, String tipo) {
+        int faltan = cantidad;
+        for (Salida s : peps.salidasPorDevolver(idDetalleVenta)) {
+            if (faltan == 0) break;
+            int vuelven = Math.min(faltan, s.cantidad());
+            if (vuelven <= 0) continue;
+            MovimientoInventarioEntity m = movimiento(s.idLote(), idProducto, tipo, vuelven, s.costoUnitario(), null, null, null);
+            m.setIdNcDetalle(idNcDetalle);
+            movimientoRepo.save(m);
+            faltan -= vuelven;
+        }
+        movimientoRepo.flush();
+    }
+
     private void guardarMovimiento(int idLote, int idProducto, String tipo, int cantidad, BigDecimal costoUnitario,
                                    Integer idDetalleCompra, Integer idDetalleVenta, String motivo) {
+        movimientoRepo.save(movimiento(idLote, idProducto, tipo, cantidad, costoUnitario, idDetalleCompra, idDetalleVenta, motivo));
+    }
+
+    private static MovimientoInventarioEntity movimiento(int idLote, int idProducto, String tipo, int cantidad, BigDecimal costoUnitario,
+                                                         Integer idDetalleCompra, Integer idDetalleVenta, String motivo) {
         MovimientoInventarioEntity m = new MovimientoInventarioEntity();
         m.setIdLote(idLote);
         m.setIdProducto(idProducto);
@@ -84,7 +105,7 @@ public class InventarioService {
         m.setIdDetalleVenta(idDetalleVenta);
         m.setMotivo(motivo);
         m.setIdUsuario(UsuarioActual.id());
-        movimientoRepo.save(m);
+        return m;
     }
 
     private void avisarSiQuedaBajo(int idProducto, int antes, int despues) {

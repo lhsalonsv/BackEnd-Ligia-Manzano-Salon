@@ -49,6 +49,7 @@ class VentaIT {
 
     String sufijo;
     Authentication sesion;
+    Authentication administradora;
     int idUsuario;
     int idCaja;
     short efectivo;
@@ -85,6 +86,9 @@ class VentaIT {
         u.setActivo(true);
         u = usuarios.save(u);
         idUsuario = u.getIdUsuario();
+        administradora = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), Rol.ADMINISTRADOR, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR")));
         sesion = UsernamePasswordAuthenticationToken.authenticated(
                 new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), Rol.RECEPCIONISTA, false, UUID.randomUUID()),
                 null, List.of(new SimpleGrantedAuthority("ROLE_RECEPCIONISTA")));
@@ -207,6 +211,30 @@ class VentaIT {
                                    dte_firmado = 'firma.de.prueba'
                  where id_dte = :d
                 """).param("d", idDte).update();
+    }
+
+    ResultActions notaCredito(int idDte, Authentication quien, String json) throws Exception {
+        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/nota-credito").with(authentication(quien))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+        em.clear();
+        return r;
+    }
+
+    static String nc(String motivo, String lineas, Short forma, String referencia) {
+        return """
+                { "motivo": %s, "lineas": [ %s ], "reembolso": %s }
+                """.formatted(motivo == null ? "null" : "\"" + motivo + "\"", lineas,
+                forma == null ? "null" : "{ \"idFormaPago\": %d, \"referencia\": %s }".formatted(forma,
+                        referencia == null ? "null" : "\"" + referencia + "\""));
+    }
+
+    static String lineaNc(int idDetalleVenta, int cantidad) {
+        return "{ \"idDetalleVenta\": %d, \"cantidad\": %d }".formatted(idDetalleVenta, cantidad);
+    }
+
+    List<Integer> lineasDe(int idDte) {
+        return jdbc.sql("select id_detalle_venta from tb_detalle_ventas d join tb_dtes t on t.id_venta = d.id_venta "
+                + "where t.id_dte = :d order by id_detalle_venta").param("d", idDte).query(Integer.class).list();
     }
 
     long contar(String sql, Object... pares) {
@@ -645,6 +673,135 @@ class VentaIT {
                 .andExpect(jsonPath("$.rechazo.observaciones[0]").value("Revisa el correo de la clienta"))
                 .andExpect(jsonPath("$.rechazo.corregirHasta").value(notNullValue()))
                 .andExpect(jsonPath("$.json.receptor.nombre").value(startsWith("Carmen")));
+    }
+
+    @Test
+    void laNotaDeCreditoDeUnCreditoFiscal() throws Exception {
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "59.99", null, null)));
+        sellar(idCcf);
+        List<Integer> lineas = lineasDe(idCcf);
+        String codigoCcf = jdbc.sql("select upper(codigo_generacion::text) from tb_dtes where id_dte = :d").param("d", idCcf)
+                .query(String.class).single();
+        assertEquals(3, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
+
+        String respuesta = notaCredito(idCcf, administradora, nc("Una botella llegó dañada.", lineaNc(lineas.get(1), 1), efectivo, null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tipoDte").value("05"))
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.numeroControl").value(startsWith("DTE-05-")))
+                .andExpect(jsonPath("$.idVenta").value(nullValue()))
+                .andExpect(jsonPath("$.idDteRelacionado").value(idCcf))
+                .andExpect(jsonPath("$.relacionado.idDte").value(idCcf))
+                .andExpect(jsonPath("$.idCliente").value(conNit))
+                .andExpect(jsonPath("$.totalGravada").value(11.06))
+                .andExpect(jsonPath("$.totalIva").value(1.44))
+                .andExpect(jsonPath("$.totalPagar").value(12.50))
+                .andExpect(jsonPath("$.pagos.length()").value(0))
+                .andExpect(jsonPath("$.lineas.length()").value(1))
+                .andExpect(jsonPath("$.lineas[0].idDetalleVenta").value(lineas.get(1)))
+                .andExpect(jsonPath("$.lineas[0].cantidad").value(1))
+                .andExpect(jsonPath("$.lineas[0].venta").value(11.06))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("NOTA_CREDITO"))
+                .andExpect(jsonPath("$.json.identificacion.version").value(4))
+                .andExpect(jsonPath("$.json.identificacion.fusion").value(nullValue()))
+                .andExpect(jsonPath("$.json.documentoRelacionado[0].tipoDocumento").value("03"))
+                .andExpect(jsonPath("$.json.documentoRelacionado[0].tipoGeneracion").value(2))
+                .andExpect(jsonPath("$.json.documentoRelacionado[0].numeroDocumento").value(codigoCcf))
+                .andExpect(jsonPath("$.json.cuerpoDocumento[0].numeroDocumento").value(codigoCcf))
+                .andExpect(jsonPath("$.json.cuerpoDocumento[0].totalIva").value(1.44))
+                .andExpect(jsonPath("$.json.receptor.tipoDocumento").value("36"))
+                .andExpect(jsonPath("$.json.receptor.numDocumento").value("06141234567890"))
+                .andExpect(jsonPath("$.json.emisor.codEstable").doesNotExist())
+                .andExpect(jsonPath("$.json.resumen.observaciones").value("Una botella llegó dañada."))
+                .andExpect(jsonPath("$.json.resumen.totalLetras").value("DOCE 50/100 USD"))
+                .andReturn().getResponse().getContentAsString();
+        int idNc = JsonPath.read(respuesta, "$.idDte");
+        String jsonNc = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idNc).query(String.class).single();
+        assertEquals("", EsquemasDte.errores(jsonNc), jsonNc);
+
+        assertEquals(4, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
+        assertEquals(1, contar("""
+                select count(*) from tb_movimientos_inventario k join tb_nc_detalle n on n.id_nc_detalle = k.id_nc_detalle
+                 where n.id_dte = :nc and k.tipo = 'DEVOLUCION_NC' and k.cantidad = 1 and k.id_lote = :l
+                """, "nc", idNc, "l", idLote));
+        assertEquals("-2.00", jdbc.sql("select monto::text from tb_comisiones where id_dte_origen = :nc and motivo = 'NOTA_CREDITO'")
+                .param("nc", idNc).query(String.class).single());
+        assertEquals("12.50", jdbc.sql("select monto::text from tb_reembolsos where id_dte_nc = :nc and id_forma_pago = :f and id_caja = :c")
+                .param("nc", idNc).param("f", efectivo).param("c", idCaja).query(String.class).single());
+        assertEquals(1, contar("select count(*) from tb_bitacora where modulo = 'ANULACIONES' and accion = 'NOTA_CREDITO' and entidad_id = "
+                + "(select numero_control from tb_dtes where id_dte = :nc)", "nc", idNc));
+        mvc.perform(get("/api/cajas/actual").with(authentication(sesion)))
+                .andExpect(jsonPath("$.caja.efectivoEsperado").value(97.49));
+
+        detalle(idCcf)
+                .andExpect(jsonPath("$.lineas[1].acreditada").value(1))
+                .andExpect(jsonPath("$.notasCredito.length()").value(1))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()));
+
+        int idNc2 = JsonPath.read(notaCredito(idCcf, administradora, nc("La clienta canceló el resto.",
+                        lineaNc(lineas.get(0), 1) + ", " + lineaNc(lineas.get(1), 1), efectivo, null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalGravada").value(42.03))
+                .andExpect(jsonPath("$.totalIva").value(5.46))
+                .andExpect(jsonPath("$.totalPagar").value(47.49))
+                .andReturn().getResponse().getContentAsString(), "$.idDte");
+        jsonNc = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idNc2).query(String.class).single();
+        assertEquals("", EsquemasDte.errores(jsonNc), jsonNc);
+        assertEquals("0.00", jdbc.sql("""
+                        select sum(monto)::text from tb_comisiones c join tb_detalle_ventas d on d.id_detalle_venta = c.id_detalle_venta
+                         join tb_dtes t on t.id_venta = d.id_venta where t.id_dte = :ccf
+                        """).param("ccf", idCcf).query(String.class).single());
+        detalle(idCcf).andExpect(jsonPath("$.notaCredito.bloqueo").value("TODO_ACREDITADO"));
+        notaCredito(idCcf, administradora, nc("Otra vez la botella.", lineaNc(lineas.get(1), 1), efectivo, null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.linea-0").value("Shampoo POS " + sufijo + " ya se acreditó completo."));
+    }
+
+    @Test
+    void lasReglasDeLaNotaDeCredito() throws Exception {
+        int idFactura = cobrarYDarElDte(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
+        sellar(idFactura);
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "59.99", null, null)));
+        List<Integer> lineas = lineasDe(idCcf);
+        String valida = nc("Una botella llegó dañada.", lineaNc(lineas.get(1), 1), efectivo, null);
+
+        notaCredito(idCcf, sesion, valida).andExpect(status().isForbidden());
+        notaCredito(0, administradora, valida).andExpect(status().isNotFound());
+        notaCredito(idFactura, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"))
+                .andExpect(jsonPath("$.mensaje").value(startsWith("La nota de crédito solo corrige un crédito fiscal")));
+        notaCredito(idCcf, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("El crédito fiscal todavía no tiene el sello de Hacienda."));
+
+        sellar(idCcf);
+        notaCredito(idCcf, administradora, "{ }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.motivo").value("Escribe el motivo, de 5 a 3000 caracteres."))
+                .andExpect(jsonPath("$.campos.lineas").value("Elige al menos una línea."))
+                .andExpect(jsonPath("$.campos.reembolso").value("Elige cómo se devuelve el dinero."));
+        notaCredito(idCcf, administradora, nc("Malo", lineaNc(0, 1) + ", " + lineaNc(lineas.get(1), 3) + ", " + lineaNc(lineas.get(1), 1),
+                        tarjeta, null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.motivo").exists())
+                .andExpect(jsonPath("$.campos.linea-0").value("Esa línea no es de este crédito fiscal."))
+                .andExpect(jsonPath("$.campos.linea-1").value("La cantidad de Shampoo POS " + sufijo + " va de 1 a 2."))
+                .andExpect(jsonPath("$.campos.linea-2").value("Shampoo POS " + sufijo + " ya está en otra línea."))
+                .andExpect(jsonPath("$.campos.reembolso").value("Elige una de las formas con que se pagó la venta."));
+
+        jdbc.sql("update tb_cajas set estado = 'CERRADA', cerrada_en = now() where id_caja = :c").param("c", idCaja).update();
+        notaCredito(idCcf, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
+
+        jdbc.sql("update tb_dtes set fec_emi = fec_emi - interval '4 months' where id_dte = :d").param("d", idCcf).update();
+        notaCredito(idCcf, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"));
+        assertEquals(0, contar("select count(*) from tb_dtes where id_dte_relacionado = :d", "d", idCcf));
     }
 
     @Test
