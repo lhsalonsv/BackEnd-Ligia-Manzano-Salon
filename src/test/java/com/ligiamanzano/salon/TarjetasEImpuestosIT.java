@@ -259,12 +259,12 @@ class TarjetasEImpuestosIT {
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, "LIQ-F" + sufijo, null, hoy, periodo + "-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isCreated());
         mvc.perform(post("/api/compras").with(authentication(sesionAdmin)).contentType(MediaType.APPLICATION_JSON).content("""
-                { "idProveedor": %d, "fechaCompra": "%s", "tipoDocumentoProveedor": "CCF", "numeroDocumentoProveedor": "DTE-03-F07-%s",
+                { "idProveedor": %d, "fechaCompra": "%s", "tipoDocumentoProveedor": "CCF", "numeroDocumentoProveedor": "DTE-03-F0700000-%015d",
                   "claseDocumento": 4, "codigoGeneracionProveedor": "0F070000-0000-4000-8000-0000000%05d", "idCompraRelacionada": null,
                   "periodoIva": "%s-01", "comprasExentas": 0, "percepcion": false, "tipoOperacionRenta": 1, "clasificacionRenta": 2,
                   "sectorRenta": 4, "tipoCostoGasto": 2, "codigoCuentaExentas": null,
                   "detalle": [ { "descripcion": "Comisión del banco", "codigoCuenta": "51010201", "cantidad": 1, "costoUnitario": 100.00 } ] }
-                """.formatted(idBanco, hoy, sufijo, Long.parseLong(sufijo), periodo))).andExpect(status().isCreated());
+                """.formatted(idBanco, hoy, Long.parseLong(sufijo), Long.parseLong(sufijo), periodo))).andExpect(status().isCreated());
         em.clear();
 
         ResultActions despues = leer(ruta).andExpect(status().isOk());

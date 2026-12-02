@@ -29,6 +29,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional(readOnly = true)
@@ -41,6 +43,9 @@ public class CompraService {
     private static final String ND = "ND";
     private static final String OTRO = "OTRO";
     private static final Set<String> CON_IVA = Set.of(CCF, NC, ND);
+    private static final Map<String, String> TIPO_DTE = Map.of(CCF, "03", NC, "05", ND, "06");
+    private static final Map<String, String> NOMBRE_DTE = Map.of(CCF, "un CCF", NC, "una nota de crédito", ND, "una nota de débito");
+    private static final Pattern NUMERO_CONTROL = Pattern.compile("^DTE-(03|05|06)-[A-Z0-9]{8}-[0-9]{15}$");
     private static final String REGISTRADA = "REGISTRADA";
     private static final String ANULADA = "ANULADA";
     private static final String REGLA_DE_LA_BASE = "REGLA_DE_LA_BASE";
@@ -80,6 +85,7 @@ public class CompraService {
     @Transactional
     public CompraDetalleDTO registrar(CompraRequest dto) {
         String numeroDocumento = Texto.limpio(dto.numeroDocumentoProveedor());
+        if (numeroDocumento != null && esElectronico(dto)) numeroDocumento = numeroDocumento.toUpperCase(Locale.ROOT);
         UUID codigoGeneracion = dto.codigoGeneracionProveedor() == null ? null : UUID.fromString(dto.codigoGeneracionProveedor());
         ProveedorEntity proveedor = validar(dto, numeroDocumento, codigoGeneracion);
         boolean conIva = CON_IVA.contains(dto.tipoDocumentoProveedor());
@@ -228,6 +234,9 @@ public class CompraService {
         }
         if (numeroDocumento == null && !OTRO.equals(tipo)) {
             campos.put("numeroDocumentoProveedor", "Escribe el número de control del documento.");
+        } else if (numeroDocumento != null && esElectronico(dto)) {
+            String problemaNumero = revisarNumeroControl(numeroDocumento, tipo);
+            if (problemaNumero != null) campos.put("numeroDocumentoProveedor", problemaNumero);
         }
         if (dto.claseDocumento() != DTE && dto.claseDocumento() != IMPRESO) {
             campos.put("claseDocumento", "Elige DTE o impreso.");
@@ -267,6 +276,22 @@ public class CompraService {
                     Map.of("idCompraExistente", otra.getIdCompra()));
         });
         return proveedor.get();
+    }
+
+    private static boolean esElectronico(CompraRequest dto) {
+        return CON_IVA.contains(dto.tipoDocumentoProveedor()) && dto.claseDocumento() == DTE;
+    }
+
+    private static String revisarNumeroControl(String numero, String tipo) {
+        String esperado = TIPO_DTE.get(tipo);
+        String formato = "DTE-" + esperado + "-, 8 letras o números, un guion y 15 dígitos (31 caracteres)";
+        Matcher m = NUMERO_CONTROL.matcher(numero);
+        String nombre = NOMBRE_DTE.get(tipo);
+        if (!m.matches()) return "El número de control del DTE de " + nombre + " es " + formato + ".";
+        if (!esperado.equals(m.group(1))) {
+            return "Ese número de control es de otro tipo de documento: el de " + nombre + " empieza con DTE-" + esperado + "-.";
+        }
+        return null;
     }
 
     private String revisarRelacionada(boolean nota, Integer idCompraRelacionada, Integer idProveedor) {

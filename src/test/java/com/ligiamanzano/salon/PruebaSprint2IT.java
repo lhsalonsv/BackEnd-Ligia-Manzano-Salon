@@ -125,6 +125,10 @@ class PruebaSprint2IT {
                 """.formatted(idProveedor, hoy, tipo, texto(numero), texto(codigo), idRelacionada, periodoIva, lineas);
     }
 
+    String control(String tipo, String serie) {
+        return "DTE-" + tipo + "-" + serie + "-" + "%015d".formatted(Long.parseLong(sufijo));
+    }
+
     static String texto(String valor) {
         return valor == null ? "null" : "\"" + valor + "\"";
     }
@@ -212,7 +216,8 @@ class PruebaSprint2IT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false));
 
-        String compra1 = compra(idProv, "CCF", "DTE-03-PRUEBA-" + sufijo, codigo(sufijo, 1), null, """
+        String control1 = control("03", "PRUEBA00");
+        String compra1 = compra(idProv, "CCF", control1.toLowerCase(), codigo(sufijo, 1), null, """
                 { "idProducto": %d, "cantidad": 12, "costoUnitario": 6.50 },
                 { "idProducto": %d, "cantidad": 6, "costoUnitario": 4.4567 }""".formatted(idA, idB));
         ResultActions r1 = enviar(post("/api/compras"), compra1)
@@ -223,6 +228,7 @@ class PruebaSprint2IT {
                 .andExpect(jsonPath("$.iva").value(13.62))
                 .andExpect(jsonPath("$.total").value(118.36))
                 .andExpect(jsonPath("$.claseDocumento").value(4))
+                .andExpect(jsonPath("$.numeroDocumentoProveedor").value(control1))
                 .andExpect(jsonPath("$.codigoGeneracionProveedor").value(codigo(sufijo, 1)))
                 .andExpect(jsonPath("$.periodoIva").value(periodoIva))
                 .andExpect(jsonPath("$.tipoCostoGasto").value(5))
@@ -239,9 +245,26 @@ class PruebaSprint2IT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("COMPRA_DUPLICADA"))
                 .andExpect(jsonPath("$.idCompraExistente").value(idCompra1));
-        enviar(post("/api/compras"), compra1.replace("DTE-03-PRUEBA-", "DTE-03-OTRO-"))
+        enviar(post("/api/compras"), compra1.replace("dte-03-prueba00-", "dte-03-otro0000-"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("COMPRA_DUPLICADA"));
+        String otroCodigo = compra1.replace(codigo(sufijo, 1), codigo(sufijo, 8));
+        enviar(post("/api/compras"), otroCodigo.replace(control1.toLowerCase(), "DTE-03-PRUEBA00-" + sufijo))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.numeroDocumentoProveedor").value(
+                        "El número de control del DTE de un CCF es DTE-03-, 8 letras o números, un guion y 15 dígitos (31 caracteres)."));
+        enviar(post("/api/compras"), otroCodigo.replace("dte-03-prueba00-", "dte-03-prueba0-0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.numeroDocumentoProveedor").exists());
+        enviar(post("/api/compras"), otroCodigo.replace("dte-03-prueba00-", "dte-05-prueba00-"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.numeroDocumentoProveedor").value(
+                        "Ese número de control es de otro tipo de documento: el de un CCF empieza con DTE-03-."));
+        enviar(post("/api/compras"), otroCodigo.replace(control1.toLowerCase(), "CCF-IMPRESO-" + sufijo)
+                        .replace("\"claseDocumento\": 4", "\"claseDocumento\": 1").replace("\"cantidad\": 12", "\"cantidad\": 0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.detalle").exists())
+                .andExpect(jsonPath("$.campos.numeroDocumentoProveedor").doesNotExist());
 
         String compra2 = compra(idProv, "FACTURA", "FAC-" + sufijo, null, null,
                 "{ \"idProducto\": %d, \"cantidad\": 12, \"costoUnitario\": 6.80 }".formatted(idA));
@@ -253,7 +276,7 @@ class PruebaSprint2IT {
         enviar(post("/api/compras"), compra2.replace("\"FAC-" + sufijo + "\"", "null"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.numeroDocumentoProveedor").exists());
-        enviar(post("/api/compras"), compra1.replace("PRUEBA-" + sufijo, "OTRO-" + sufijo).replace(codigo(sufijo, 1), codigo(sufijo, 9))
+        enviar(post("/api/compras"), compra1.replace("-prueba00-", "-otro0000-").replace(codigo(sufijo, 1), codigo(sufijo, 9))
                         .replace("\"idProducto\": " + idB, "\"idProducto\": " + idA))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 2: ese producto ya está en la línea 1."));
@@ -372,7 +395,7 @@ class PruebaSprint2IT {
         int idProv = valor(enviar(post("/api/proveedores"), proveedor("Libros Prueba", "00000000000456", "456456", 0))
                 .andExpect(status().isCreated()), "$.idProveedor");
 
-        ResultActions rc = enviar(post("/api/compras"), compra(idProv, "CCF", "DTE-03-LIB-" + sufijo, codigo(sufijo, 1), null, """
+        ResultActions rc = enviar(post("/api/compras"), compra(idProv, "CCF", control("03", "LIB00000"), codigo(sufijo, 1), null, """
                 { "idProducto": %d, "cantidad": 10, "costoUnitario": 5.00 },
                 { "descripcion": "  Bolsas para clientas ", "codigoCuenta": "51010201", "cantidad": 1, "costoUnitario": 12.00 }""".formatted(idA))
                         .replace("\"comprasExentas\": 0, \"percepcion\": false",
@@ -391,7 +414,7 @@ class PruebaSprint2IT {
         int idCcf = valor(rc, "$.idCompra");
         String numeroCcf = valor(rc, "$.numeroCompra");
 
-        String nota = compra(idProv, "NC", "DTE-05-LIB-" + sufijo, codigo(sufijo, 2), idCcf,
+        String nota = compra(idProv, "NC", control("05", "LIB00000"), codigo(sufijo, 2), idCcf,
                 "{ \"descripcion\": \"Descuento por pronto pago\", \"codigoCuenta\": \"51010201\", \"cantidad\": 1, \"costoUnitario\": 5.00 }");
         enviar(post("/api/compras"), nota.replace("\"idCompraRelacionada\": " + idCcf, "\"idCompraRelacionada\": null"))
                 .andExpect(status().isBadRequest())
@@ -411,7 +434,7 @@ class PruebaSprint2IT {
                 .andExpect(jsonPath("$.numeroCompraRelacionada").value(numeroCcf));
         int idNota = valor(rn, "$.idCompra");
 
-        String devolucion = compra(idProv, "NC", "DTE-05-DEV-" + sufijo, codigo(sufijo, 3), idCcf,
+        String devolucion = compra(idProv, "NC", control("05", "DEV00000"), codigo(sufijo, 3), idCcf,
                 "{ \"idProducto\": " + idA + ", \"cantidad\": 2, \"costoUnitario\": 5.00 }");
         enviar(post("/api/compras"), devolucion.replace("\"idProducto\": " + idA, "\"idProducto\": " + idSinCompra))
                 .andExpect(status().isBadRequest())
@@ -425,7 +448,7 @@ class PruebaSprint2IT {
                 .andExpect(jsonPath("$.detalle[0].idProducto").value(idA))
                 .andExpect(jsonPath("$.detalle[0].cantidadDisponible").value(8))
                 .andExpect(jsonPath("$.total").value(11.30));
-        sinDejarRastro(post("/api/compras"), compra(idProv, "NC", "DTE-05-DEV2-" + sufijo, codigo(sufijo, 4), idCcf,
+        sinDejarRastro(post("/api/compras"), compra(idProv, "NC", control("05", "DEV20000"), codigo(sufijo, 4), idCcf,
                         "{ \"idProducto\": " + idA + ", \"cantidad\": 9, \"costoUnitario\": 5.00 }"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("STOCK_INSUFICIENTE"))
