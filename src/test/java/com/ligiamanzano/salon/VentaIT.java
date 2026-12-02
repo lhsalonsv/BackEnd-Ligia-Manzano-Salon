@@ -3,6 +3,8 @@ package com.ligiamanzano.salon;
 import com.jayway.jsonpath.JsonPath;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.facturacion.EsquemasDte;
+import com.ligiamanzano.salon.facturacion.hacienda.HaciendaClient;
+import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.service.DiasHabiles;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
@@ -20,17 +22,26 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,6 +57,7 @@ class VentaIT {
     @Autowired JdbcClient jdbc;
     @Autowired UsuarioRepository usuarios;
     @Autowired EntityManager em;
+    @MockitoBean HaciendaClient hacienda;
 
     String sufijo;
     Authentication sesion;
@@ -207,7 +219,7 @@ class VentaIT {
 
     void sellar(int idDte) {
         jdbc.sql("""
-                update tb_dtes set estado = 'PROCESADO', sello_recibido = '2026SELLODEPRUEBA' || id_dte, fh_procesamiento = now(),
+                update tb_dtes set estado = 'PROCESADO', sello_recibido = rpad('2026SELLODEPRUEBA' || id_dte, 40, '0'), fh_procesamiento = now(),
                                    dte_firmado = 'firma.de.prueba'
                  where id_dte = :d
                 """).param("d", idDte).update();
@@ -235,6 +247,53 @@ class VentaIT {
     List<Integer> lineasDe(int idDte) {
         return jdbc.sql("select id_detalle_venta from tb_detalle_ventas d join tb_dtes t on t.id_venta = d.id_venta "
                 + "where t.id_dte = :d order by id_detalle_venta").param("d", idDte).query(Integer.class).list();
+    }
+
+    static String sello(int idDte) {
+        String s = "2026SELLODEPRUEBA" + idDte;
+        return s + "0".repeat(40 - s.length());
+    }
+
+    static RespuestaHacienda procesado(String sello) {
+        return new RespuestaHacienda(200, "PROCESADO", sello, OffsetDateTime.now(), "10", "001", "RECIBIDO", List.of());
+    }
+
+    static RespuestaHacienda rechazado(String mensaje, String observacion) {
+        return new RespuestaHacienda(200, "RECHAZADO", null, OffsetDateTime.now(), "99", "004", mensaje, List.of(observacion));
+    }
+
+    String prepararAnulacion() {
+        String dui = String.format("9%07d-1", Integer.parseInt(sufijo));
+        jdbc.sql("update tb_empleados set id_usuario = :u, dui = :d where id_empleado = :e")
+                .param("u", idUsuario).param("d", dui).param("e", karla).update();
+        jdbc.sql("update tb_emisores set cod_estable_mh = '0001', cod_punto_venta_mh = '0001' where activo").update();
+        when(hacienda.conectado()).thenReturn(true);
+        return dui;
+    }
+
+    ResultActions invalidar(int idDte, Authentication quien, String json) throws Exception {
+        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/invalidar").with(authentication(quien))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+        em.clear();
+        return r;
+    }
+
+    static String invalidacion(int tipo, String motivo, Integer idClienteReemplazo, String reembolsos) {
+        return """
+                { "tipoAnulacion": %d, "motivo": "%s",
+                  "solicitante": { "nombre": "Carmen Aguilar", "tipoDocumento": "13", "numDocumento": "00000001-1" },
+                  "idClienteReemplazo": %s, "reembolsos": [ %s ] }
+                """.formatted(tipo, motivo, idClienteReemplazo, reembolsos);
+    }
+
+    static String reembolso(short forma, String monto, String referencia) {
+        return "{ \"idFormaPago\": %d, \"monto\": %s, \"referencia\": %s }"
+                .formatted(forma, monto, referencia == null ? "null" : "\"" + referencia + "\"");
+    }
+
+    String eventoMasReciente(int idDte) {
+        return jdbc.sql("select json_evento::text from tb_dtes_invalidaciones where id_dte = :d order by id_dte_invalidacion desc limit 1")
+                .param("d", idDte).query(String.class).single();
     }
 
     long contar(String sql, Object... pares) {
@@ -562,14 +621,14 @@ class VentaIT {
                 .param("u", idUsuario).param("d", dui).param("e", karla).update();
         detalle(idDte)
                 .andExpect(jsonPath("$.estado").value("PROCESADO"))
-                .andExpect(jsonPath("$.selloRecibido").value("2026SELLODEPRUEBA" + idDte))
+                .andExpect(jsonPath("$.selloRecibido").value(sello(idDte)))
                 .andExpect(jsonPath("$.anulacion.hasta").value(Fechas.hoy().plusMonths(3).toString()))
                 .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()))
                 .andExpect(jsonPath("$.responsable.nombre").value("Karla " + sufijo + " POS"))
                 .andExpect(jsonPath("$.responsable.tipoDocumento").value("13"))
                 .andExpect(jsonPath("$.responsable.numDocumento").value(dui))
                 .andExpect(jsonPath("$.json.firmaElectronica").value("firma.de.prueba"))
-                .andExpect(jsonPath("$.json.selloRecibido").value("2026SELLODEPRUEBA" + idDte));
+                .andExpect(jsonPath("$.json.selloRecibido").value(sello(idDte)));
 
         jdbc.sql("""
                 insert into tb_dtes_invalidaciones (id_dte, codigo_generacion, fec_emi, hor_emi, tipo_anulacion, motivo_anulacion,
@@ -802,6 +861,193 @@ class VentaIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"));
         assertEquals(0, contar("select count(*) from tb_dtes where id_dte_relacionado = :d", "d", idCcf));
+    }
+
+    @Test
+    void anularUnaFacturaPorqueSeDeshizoLaVenta() throws Exception {
+        int idDte = cobrarYDarElDte(venta("01", null, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla),
+                pago(efectivo, "30.00", null, null) + ", " + pago(tarjeta, "30.00", "4512", null)));
+        sellar(idDte);
+        prepararAnulacion();
+        when(hacienda.anular(anyString(), anyString())).thenReturn(Optional.of(procesado("SELLODELEVENTO")));
+        assertEquals(3, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
+
+        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado: la tarjeta se pasó dos veces.", null,
+                reembolso(efectivo, "30.00", null) + ", " + reembolso(tarjeta, "30.00", "Anulación voucher 4512")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("INVALIDADO"))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value("ANULADO"))
+                .andExpect(jsonPath("$.invalidacion.tipoAnulacion").value(2))
+                .andExpect(jsonPath("$.invalidacion.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.invalidacion.motivo").value("Cobro duplicado: la tarjeta se pasó dos veces."))
+                .andExpect(jsonPath("$.invalidacion.solicitante").value("Carmen Aguilar"))
+                .andExpect(jsonPath("$.invalidacion.responsable").value("Karla " + sufijo + " POS"))
+                .andExpect(jsonPath("$.invalidacion.reemplazo").value(nullValue()));
+
+        assertEquals(1, contar("""
+                select count(*) from tb_ventas v join tb_dtes d on d.id_venta = v.id_venta
+                 where d.id_dte = :d and v.estado = 'ANULADA' and v.motivo_anulacion like 'Cobro duplicado%'
+                """, "d", idDte));
+        assertEquals(5, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
+        assertEquals("0.00", jdbc.sql("""
+                        select sum(c.monto)::text from tb_comisiones c join tb_detalle_ventas dv on dv.id_detalle_venta = c.id_detalle_venta
+                          join tb_dtes d on d.id_venta = dv.id_venta where d.id_dte = :d
+                        """).param("d", idDte).query(String.class).single());
+        assertEquals("60.00", jdbc.sql("""
+                        select sum(r.monto)::text from tb_reembolsos r join tb_dtes d on d.id_venta = r.id_venta
+                         where d.id_dte = :d and r.id_invalidacion is not null and r.id_caja = :c
+                        """).param("d", idDte).param("c", idCaja).query(String.class).single());
+        mvc.perform(get("/api/cajas/actual").with(authentication(sesion)))
+                .andExpect(jsonPath("$.caja.efectivoEsperado").value(50.00));
+        String evento = eventoMasReciente(idDte);
+        assertEquals("", EsquemasDte.erroresDeInvalidacion(evento), evento);
+        String codigoR = JsonPath.read(evento, "$.documento.codigoGeneracionR");
+        String selloEnEvento = JsonPath.read(evento, "$.documento.selloRecibido");
+        assertEquals(null, codigoR);
+        assertEquals(sello(idDte), selloEnEvento);
+        assertEquals(1, contar("select count(*) from tb_dtes_transmisiones t join tb_dtes_invalidaciones i on "
+                + "i.id_dte_invalidacion = t.id_dte_invalidacion where i.id_dte = :d and t.servicio = 'INVALIDACION' and t.estado = 'PROCESADO'",
+                "d", idDte));
+        assertEquals(1, contar("select count(*) from tb_bitacora where modulo = 'ANULACIONES' and accion = 'ANULAR' and entidad_id = "
+                + "(select numero_control from tb_dtes where id_dte = :d)", "d", idDte));
+        verify(hacienda, never()).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    void corregirLaClientaDeUnCreditoFiscal() throws Exception {
+        int otra = insertar("""
+                insert into tb_clientes (nombre, apellido, telefono, nit, nrc, razon_social, cod_actividad, id_distrito, complemento)
+                values ('Otra', :a, '2222-0002', '06149999999999', '999999', 'Otra Empresa, S.A.', '96020',
+                        (select min(id_distrito) from tb_cat_distritos), 'Calle de prueba 2') returning id_cliente
+                """, "a", "POS " + sufijo);
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
+        sellar(idCcf);
+        prepararAnulacion();
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(procesado("SELLODELREEMPLAZO")));
+        when(hacienda.anular(anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("DOCUMENTO NO VALIDO", "Revise el sello")), Optional.of(procesado("SELLODELEVENTO")));
+        String cuerpo = invalidacion(1, "La razón social era de otra empresa.", otra, "");
+
+        invalidar(idCcf, administradora, cuerpo)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("RECHAZADO_MH"))
+                .andExpect(jsonPath("$.mensaje").value(startsWith("Hacienda rechazó la anulación: DOCUMENTO NO VALIDO")))
+                .andExpect(jsonPath("$.observaciones[0]").value("Revise el sello"));
+        detalle(idCcf)
+                .andExpect(jsonPath("$.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.anulacion.bloqueo").value(nullValue()))
+                .andExpect(jsonPath("$.invalidacion.estado").value("RECHAZADO"))
+                .andExpect(jsonPath("$.invalidacion.reemplazo.idDte").value(notNullValue()));
+
+        String respuesta = invalidar(idCcf, administradora, cuerpo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("INVALIDADO"))
+                .andExpect(jsonPath("$.invalidacion.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.invalidacion.tipoAnulacion").value(1))
+                .andExpect(jsonPath("$.invalidacion.reemplazo.numeroControl").value(startsWith("DTE-03-")))
+                .andReturn().getResponse().getContentAsString();
+        verify(hacienda, times(1)).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
+        int idReemplazo = JsonPath.read(respuesta, "$.invalidacion.reemplazo.idDte");
+        detalle(idReemplazo)
+                .andExpect(jsonPath("$.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.selloRecibido").value("SELLODELREEMPLAZO"))
+                .andExpect(jsonPath("$.idCliente").value(otra))
+                .andExpect(jsonPath("$.reemplazaA.idDte").value(idCcf))
+                .andExpect(jsonPath("$.json.receptor.nombre").value("Otra Empresa, S.A."))
+                .andExpect(jsonPath("$.lineas.length()").value(1))
+                .andExpect(jsonPath("$.pagos.length()").value(1));
+        String jsonReemplazo = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idReemplazo)
+                .query(String.class).single();
+        assertEquals("", EsquemasDte.errores(jsonReemplazo), jsonReemplazo);
+        String evento = eventoMasReciente(idCcf);
+        assertEquals("", EsquemasDte.erroresDeInvalidacion(evento), evento);
+        String codigoReemplazo = JsonPath.read(jsonReemplazo, "$.identificacion.codigoGeneracion");
+        String codigoR = JsonPath.read(evento, "$.documento.codigoGeneracionR");
+        String tipoDocumento = JsonPath.read(evento, "$.documento.tipoDocumento");
+        assertEquals(codigoReemplazo, codigoR);
+        assertEquals("36", tipoDocumento);
+        assertEquals(1, contar("""
+                select count(*) from tb_ventas v join tb_dtes d on d.id_venta = v.id_venta where d.id_dte = :d and v.estado = 'COBRADA'
+                """, "d", idCcf));
+        assertEquals(0, contar("select count(*) from tb_reembolsos r join tb_dtes d on d.id_venta = r.id_venta where d.id_dte = :d",
+                "d", idCcf));
+    }
+
+    @Test
+    void lasReglasDeLaAnulacion() throws Exception {
+        int idDte = cobrarYDarElDte(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
+        String valida = invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "35.00", null));
+
+        invalidar(idDte, sesion, valida).andExpect(status().isForbidden());
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"))
+                .andExpect(jsonPath("$.mensaje").value("Su usuario no está enlazado a una empleada con DUI: no puede anular documentos."));
+        prepararAnulacion();
+        invalidar(0, administradora, valida).andExpect(status().isNotFound());
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"))
+                .andExpect(jsonPath("$.mensaje").value("El documento todavía no tiene el sello de Hacienda."));
+
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null,
+                servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "59.99", null, null)));
+        sellar(idCcf);
+        int idNc = JsonPath.read(notaCredito(idCcf, administradora, nc("Una botella llegó dañada.", lineaNc(lineasDe(idCcf).get(1), 1),
+                efectivo, null)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.idDte");
+        jdbc.sql("update tb_dtes set estado = 'PROCESADO', sello_recibido = rpad('NC', 40, '0'), fh_procesamiento = now() where id_dte = :d")
+                .param("d", idNc).update();
+        invalidar(idCcf, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("TIENE_NC"));
+        invalidar(idNc, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("La nota de crédito no se anula desde aquí, por ahora."));
+
+        sellar(idDte);
+        invalidar(idDte, administradora, "{ }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.tipoAnulacion").exists())
+                .andExpect(jsonPath("$.campos.motivo").value("Escribe el motivo, de 5 a 200 caracteres."))
+                .andExpect(jsonPath("$.campos.solicitante-nombre").exists())
+                .andExpect(jsonPath("$.campos.solicitante-tipo").value("Elige el tipo de documento."))
+                .andExpect(jsonPath("$.campos.solicitante-numero").exists());
+        invalidar(idDte, administradora, valida.replace("00000001-1", "000000011"))
+                .andExpect(jsonPath("$.campos.solicitante-numero").value("El DUI va así: 00000000-0."));
+        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(tarjeta, "35.00", "1")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.reembolso-0").value("Elige una de las formas con que se pagó la venta."))
+                .andExpect(jsonPath("$.campos.reembolsos").value(startsWith("Falta devolver $35.00 con ")));
+        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "30.00", null)))
+                .andExpect(jsonPath("$.campos.reembolso-0").value(allOf(startsWith("Con "), endsWith(" se devuelven $35.00, lo mismo que se pagó."))));
+        invalidar(idDte, administradora, invalidacion(1, "Cobro duplicado de prueba.", null, ""))
+                .andExpect(jsonPath("$.campos.cliente").value("El reemplazo tiene que ser otra clienta."));
+
+        jdbc.sql("update tb_emisores set cod_estable_mh = null where activo").update();
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("EMISOR_FALTANTE"));
+        jdbc.sql("update tb_emisores set cod_estable_mh = '0001' where activo").update();
+
+        when(hacienda.conectado()).thenReturn(false);
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("HACIENDA_SIN_RESPUESTA"));
+        assertEquals(0, contar("select count(*) from tb_dtes_invalidaciones where id_dte = :d", "d", idDte));
+        when(hacienda.conectado()).thenReturn(true);
+
+        jdbc.sql("update tb_cajas set estado = 'CERRADA', cerrada_en = now() where id_caja = :c").param("c", idCaja).update();
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
+
+        jdbc.sql("update tb_dtes set fh_procesamiento = now() - interval '4 months' where id_dte = :d").param("d", idDte).update();
+        invalidar(idDte, administradora, valida)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"));
+        verify(hacienda, never()).anular(anyString(), anyString());
     }
 
     @Test

@@ -30,6 +30,7 @@ public class InventarioService {
     public static final String SALIDA_AJUSTE = "SALIDA_AJUSTE";
     public static final String USO_SALON = "USO_SALON";
     public static final String DEVOLUCION_NC = "DEVOLUCION_NC";
+    public static final String DEVOLUCION_ANULACION = "DEVOLUCION_ANULACION";
 
     private final LoteRepository loteRepo;
     private final MovimientoInventarioRepository movimientoRepo;
@@ -74,13 +75,14 @@ public class InventarioService {
     }
 
     @Transactional
-    public void devolver(int idProducto, int idDetalleVenta, int idNcDetalle, int cantidad, String tipo) {
+    public void devolver(int idProducto, int idDetalleVenta, Integer idNcDetalle, int cantidad, String tipo) {
         int faltan = cantidad;
         for (Salida s : peps.salidasPorDevolver(idDetalleVenta)) {
             if (faltan == 0) break;
             int vuelven = Math.min(faltan, s.cantidad());
             if (vuelven <= 0) continue;
-            MovimientoInventarioEntity m = movimiento(s.idLote(), idProducto, tipo, vuelven, s.costoUnitario(), null, null, null);
+            MovimientoInventarioEntity m = movimiento(s.idLote(), idProducto, tipo, vuelven, s.costoUnitario(), null,
+                    idNcDetalle == null ? idDetalleVenta : null, null);
             m.setIdNcDetalle(idNcDetalle);
             movimientoRepo.save(m);
             faltan -= vuelven;

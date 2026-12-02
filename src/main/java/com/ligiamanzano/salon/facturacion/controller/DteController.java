@@ -2,8 +2,10 @@ package com.ligiamanzano.salon.facturacion.controller;
 
 import com.ligiamanzano.salon.facturacion.dto.DteDetalleDTO;
 import com.ligiamanzano.salon.facturacion.dto.DtesDTO;
+import com.ligiamanzano.salon.facturacion.dto.InvalidacionRequest;
 import com.ligiamanzano.salon.facturacion.dto.NotaCreditoRequest;
 import com.ligiamanzano.salon.facturacion.service.DteConsultaService;
+import com.ligiamanzano.salon.facturacion.service.InvalidacionService;
 import com.ligiamanzano.salon.facturacion.service.NotaCreditoService;
 import com.ligiamanzano.salon.security.Permisos;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class DteController {
 
     private final DteConsultaService service;
     private final NotaCreditoService notasCredito;
+    private final InvalidacionService invalidaciones;
 
     @GetMapping
     public DtesDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -39,6 +42,12 @@ public class DteController {
     @GetMapping("/{id}")
     public DteDetalleDTO obtener(@PathVariable int id) {
         return service.obtener(id);
+    }
+
+    @PostMapping("/{id}/invalidar")
+    @PreAuthorize(Permisos.ADMIN)
+    public DteDetalleDTO invalidar(@PathVariable int id, @RequestBody InvalidacionRequest dto) {
+        return invalidaciones.invalidar(id, dto);
     }
 
     @PostMapping("/{id}/nota-credito")

@@ -28,9 +28,6 @@ public class DteConsultaService {
 
     private static final int LETRAS_MINIMAS = 3;
     private static final int MAXIMO_BUSQUEDA = 50;
-    private static final int MESES_FACTURA = 3;
-    private static final int MESES_NOTA_CREDITO = 3;
-    private static final String FACTURA = "01";
     private static final String CREDITO_FISCAL = "03";
     private static final String NOTA_CREDITO = "05";
     private static final String PROCESADO = "PROCESADO";
@@ -66,9 +63,7 @@ public class DteConsultaService {
         boolean procesado = PROCESADO.equals(d.estado());
         LocalDate hoy = Fechas.hoy();
 
-        LocalDate hastaAnular = f.fhProcesamiento() == null ? null : FACTURA.equals(d.tipoDte())
-                ? f.fhProcesamiento().toLocalDate().plusMonths(MESES_FACTURA)
-                : DiasHabiles.decimoHabilDelMesSiguiente(f.fhProcesamiento().toLocalDate());
+        LocalDate hastaAnular = f.fhProcesamiento() == null ? null : PlazosDte.anulacion(d.tipoDte(), f.fhProcesamiento().toLocalDate());
         String bloqueoAnular = nota ? "NOTA_CREDITO"
                 : anulado ? "ANULADO"
                 : !procesado ? "SIN_SELLO"
@@ -78,7 +73,7 @@ public class DteConsultaService {
 
         Plazo notaCredito = null;
         if (credito) {
-            LocalDate hasta = d.fecEmi().plusMonths(MESES_NOTA_CREDITO);
+            LocalDate hasta = PlazosDte.notaCredito(d.fecEmi());
             boolean todoAcreditado = !lineas.isEmpty()
                     && lineas.stream().allMatch(l -> l.acreditada() >= l.cantidad().longValue());
             notaCredito = new Plazo(hasta, anulado ? "ANULADO"

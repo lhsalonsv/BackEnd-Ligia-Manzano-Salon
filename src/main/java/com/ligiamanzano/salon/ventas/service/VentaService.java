@@ -240,7 +240,7 @@ public class VentaService {
         consultas.cliente(dto.idCliente()).ifPresentOrElse(c -> {
             if (!c.activo()) campos.put("cliente", "Esa clienta está inactiva.");
             else if (credito && !c.faltanParaCredito().isEmpty()) {
-                campos.put("cliente", c.nombre() + " no tiene " + enumerar(c.faltanParaCredito()) + ": complételos en Clientes.");
+                campos.put("cliente", c.nombre() + " no tiene " + Texto.enumerar(c.faltanParaCredito()) + ": complételos en Clientes.");
             }
         }, () -> campos.put("cliente", "Esa clienta no existe."));
     }
@@ -345,11 +345,6 @@ public class VentaService {
                     + calculo.total().toPlainString() + ".");
         }
         return formas;
-    }
-
-    private static String enumerar(List<String> partes) {
-        if (partes.size() == 1) return partes.get(0);
-        return String.join(", ", partes.subList(0, partes.size() - 1)) + " y " + partes.get(partes.size() - 1);
     }
 
     private static int sizeDe(List<?> lista) {

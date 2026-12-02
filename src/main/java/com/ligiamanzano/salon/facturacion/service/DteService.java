@@ -88,17 +88,47 @@ public class DteService {
         documento.put("resumen", resumen(factura, totalGravada, totalDescu, v.iva(), v.total(), v.pagos()));
         documento.put("apendice", null);
 
-        int idDte = repo.insertar(new NuevoDte(v.idVenta(), null, emisor.idEmisor(), v.idCliente(), UsuarioActual.id(), v.tipoDte(),
+        int idDte = insertarDeVenta(v.idVenta(), emisor, v.idCliente(), v.tipoDte(), codigo, numeroControl, fecEmi, horEmi, receptor,
+                totalGravada, v.iva(), v.total(), documento);
+        return new Emitido(idDte, v.tipoDte(), numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
+    }
+
+    @Transactional
+    public Emitido emitirReemplazo(int idVenta, String tipoDte, Map<String, Object> original, Integer idCliente,
+                                   BigDecimal totalGravada, BigDecimal iva, BigDecimal total) {
+        Emisor emisor = emisorParaFacturar();
+        boolean factura = FACTURA.equals(tipoDte);
+        OffsetDateTime ahora = ahora();
+        LocalDate fecEmi = ahora.toLocalDate();
+        LocalTime horEmi = ahora.toLocalTime();
+        String numeroControl = numeroControl(emisor, tipoDte, fecEmi);
+        UUID codigo = UUID.randomUUID();
+        Receptor receptor = idCliente == null ? null : repo.receptor(idCliente).orElse(null);
+
+        Map<String, Object> documento = new LinkedHashMap<>(original);
+        documento.put("identificacion", identificacion(tipoDte, factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL, emisor.ambiente(),
+                numeroControl, codigo, fecEmi, horEmi));
+        documento.put("emisor", emisor(emisor));
+        documento.put("receptor", factura ? (receptor == null ? null : receptorFactura(receptor)) : receptorCredito(receptor));
+        int idDte = insertarDeVenta(idVenta, emisor, idCliente, tipoDte, codigo, numeroControl, fecEmi, horEmi, receptor,
+                totalGravada, iva, total, documento);
+        return new Emitido(idDte, tipoDte, numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
+    }
+
+    private int insertarDeVenta(int idVenta, Emisor emisor, Integer idCliente, String tipoDte, UUID codigo, String numeroControl,
+                                LocalDate fecEmi, LocalTime horEmi, Receptor receptor, BigDecimal totalGravada, BigDecimal iva,
+                                BigDecimal total, Map<String, Object> documento) {
+        boolean factura = FACTURA.equals(tipoDte);
+        return repo.insertar(new NuevoDte(idVenta, null, emisor.idEmisor(), idCliente, UsuarioActual.id(), tipoDte,
                 factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL, emisor.ambiente(), codigo, numeroControl, fecEmi, horEmi,
                 receptor == null || !factura || receptor.numDocumento() == null ? null : receptor.tipoDocumento(),
                 receptor == null ? null : factura ? (receptor.tipoDocumento() == null ? null : receptor.numDocumento()) : receptor.nit(),
                 receptor == null || factura ? null : receptor.nrc(),
                 receptor == null ? null : factura ? receptor.nombre() : nombreFiscal(receptor),
                 receptor == null ? null : receptor.correo(),
-                totalGravada, v.iva(), v.total(),
+                totalGravada, iva, total,
                 parametros.numero(ParametroService.RENTA_TIPO_INGRESO).intValue(),
                 json.writeValueAsString(documento)));
-        return new Emitido(idDte, v.tipoDte(), numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
     }
 
     @Transactional

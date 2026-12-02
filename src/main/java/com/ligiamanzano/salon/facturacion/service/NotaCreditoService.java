@@ -43,7 +43,6 @@ public class NotaCreditoService {
     private static final String ENTIDAD = "DTE";
     private static final String PROCESADO = "PROCESADO";
     private static final String INVALIDADO = "INVALIDADO";
-    private static final int MESES_PLAZO = 3;
     private static final int MOTIVO_MIN = 5;
     private static final int MOTIVO_MAX = 3000;
     private static final int REFERENCIA_MAX = 40;
@@ -81,7 +80,7 @@ public class NotaCreditoService {
         if (!PROCESADO.equals(ccf.estado())) {
             throw estadoInvalido("El crédito fiscal todavía no tiene el sello de Hacienda.");
         }
-        LocalDate hasta = ccf.fecEmi().plusMonths(MESES_PLAZO);
+        LocalDate hasta = PlazosDte.notaCredito(ccf.fecEmi());
         if (Fechas.hoy().isAfter(hasta)) {
             throw new ConflictoException("El plazo para la nota de crédito venció el " + hasta.format(FECHA) + ".", "FUERA_DE_PLAZO", null);
         }

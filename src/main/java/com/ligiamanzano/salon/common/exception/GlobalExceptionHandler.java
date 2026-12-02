@@ -48,6 +48,16 @@ public class GlobalExceptionHandler {
         return respuesta;
     }
 
+    @ExceptionHandler(SinPermisoException.class)
+    public ResponseEntity<Map<String, Object>> sinPermiso(SinPermisoException e) {
+        return error(HttpStatus.FORBIDDEN, e.getMessage(), "SIN_PERMISO", null);
+    }
+
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<Map<String, Object>> noDisponible(ServicioNoDisponibleException e) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage(), e.getCodigo(), null);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> integridad(DataIntegrityViolationException e) {
         String estado = e.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;

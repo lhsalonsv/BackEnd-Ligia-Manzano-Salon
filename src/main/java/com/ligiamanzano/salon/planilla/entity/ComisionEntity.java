@@ -17,6 +17,7 @@ public class ComisionEntity {
     public static final String PRODUCTO = "PRODUCTO";
     public static final String VENTA = "VENTA";
     public static final String NOTA_CREDITO = "NOTA_CREDITO";
+    public static final String ANULACION = "ANULACION";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

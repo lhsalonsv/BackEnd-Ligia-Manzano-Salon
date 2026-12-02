@@ -18,6 +18,7 @@ public final class EsquemasDte {
             "01-2", "fe-f-v2.json",
             "03-4", "fe-ccf-v4.json",
             "05-4", "fe-nc-v4.json");
+    private static final String INVALIDACION = "invalidacion-schema-v3.json";
     private static final ObjectMapper LECTOR = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final JsonSchemaFactory FABRICA = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7);
     private static final Map<String, JsonSchema> CARGADOS = new ConcurrentHashMap<>();
@@ -29,6 +30,14 @@ public final class EsquemasDte {
         String clave = dte.path("identificacion").path("tipoDte").asText() + "-" + dte.path("identificacion").path("version").asText();
         String archivo = ARCHIVOS.get(clave);
         if (archivo == null) return "Sin esquema para tipoDte-version " + clave;
+        return validar(dte, archivo);
+    }
+
+    public static String erroresDeInvalidacion(String jsonEvento) throws Exception {
+        return validar(LECTOR.readTree(jsonEvento), INVALIDACION);
+    }
+
+    private static String validar(JsonNode dte, String archivo) {
         JsonSchema esquema = CARGADOS.computeIfAbsent(archivo, EsquemasDte::cargar);
         StringBuilder texto = new StringBuilder();
         for (ValidationMessage m : esquema.validate(dte)) texto.append(m.getMessage()).append('\n');
