@@ -56,6 +56,7 @@ public class ProductoService {
         return convertirADetalle(buscar(idProducto));
     }
 
+    //Lo usa Compras para validar cada línea de producto (que exista y esté activo)
     public String problemaParaComprar(Integer idProducto) {
         if (idProducto == null) return "falta el producto.";
         ProductoEntity p = repo.findById(idProducto).orElse(null);

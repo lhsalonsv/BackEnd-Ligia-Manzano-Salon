@@ -7,5 +7,6 @@ import java.util.Optional;
 
 public interface ProductoRepository extends JpaRepository<ProductoEntity, Integer> {
 
+    //Para evitar productos duplicados
     Optional<ProductoEntity> findFirstByCodigoIgnoreCase(String codigo);
 }

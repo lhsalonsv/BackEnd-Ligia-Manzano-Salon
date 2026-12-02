@@ -31,6 +31,7 @@ public class MarcaService {
                 .toList();
     }
 
+    //Para que Productos valide pasando por el servicio dueño.
     public boolean existe(Integer idMarca) {
         return idMarca != null && repo.existsById(idMarca);
     }

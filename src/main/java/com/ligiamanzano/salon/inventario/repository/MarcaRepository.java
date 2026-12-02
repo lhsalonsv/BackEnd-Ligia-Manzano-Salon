@@ -12,6 +12,7 @@ public interface MarcaRepository extends JpaRepository<MarcaEntity, Integer> {
 
     List<MarcaEntity> findAllByOrderByNombreMarcaAsc();
 
+    //No se repite sin importar mayúsculas ni tildes
     @Query(value = """
             select * from tb_marcas
              where unaccent(lower(nombre_marca)) = unaccent(lower(:nombre))
