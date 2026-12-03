@@ -474,6 +474,8 @@ class PruebaSprint2IT {
                 .andExpect(jsonPath("$.ultimasCompras[0].tipoDocumentoProveedor").value("NC"))
                 .andExpect(jsonPath("$.comprasAnio.cantidad").value(3))
                 .andExpect(jsonPath("$.comprasAnio.total").value(56.73));
+        leer("/api/proveedores")
+                .andExpect(jsonPath("$[?(@.idProveedor == " + idProv + ")].ultimaCompra.total").value(contains(73.68)));
 
         leer("/api/compras", "idProveedor", String.valueOf(idProv))
                 .andExpect(jsonPath("$.contenido[?(@.idCompra == " + idCcf + ")].gastos").value(contains(1)))
@@ -627,6 +629,22 @@ class PruebaSprint2IT {
         mvc.perform(get("/api/libros-iva").param("periodo", "2026-11")).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventario/registro").param("periodo", "2026-11")).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventario-fisico")).andExpect(status().isForbidden());
+
+        String nombre = "Empleada privada " + sufijo;
+        jdbc.sql("""
+                        insert into tb_empleados (nombre_empleado, apellido, puesto, dui, fecha_ingreso, sueldo_base_mensual, recibe_comision)
+                        values (:n, 'Prueba', 'Estilista', :d, date '2026-01-01', 400.00, true)
+                        """)
+                .param("n", nombre).param("d", String.format("8%07d-2", Integer.parseInt(sufijo))).update();
+        String esa = "$.empleados[?(@.nombreEmpleado == '" + nombre + "')]";
+        mvc.perform(get("/api/empleados"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(esa + ".puesto").value(contains("Estilista")))
+                .andExpect(jsonPath(esa + ".recibeComision").value(contains(true)))
+                .andExpect(jsonPath(esa + ".sueldoBaseMensual").value(contains(nullValue())))
+                .andExpect(jsonPath(esa + ".comisionesQuincena").value(contains(nullValue())))
+                .andExpect(jsonPath(esa + ".dui").value(contains(nullValue())));
+        mvc.perform(get("/api/empleados/0")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -635,5 +653,9 @@ class PruebaSprint2IT {
         mvc.perform(get("/api/libros-iva").param("periodo", "2026-11")).andExpect(status().isOk());
         mvc.perform(get("/api/inventario/registro").param("periodo", "2026-11")).andExpect(status().isOk());
         mvc.perform(get("/api/inventario-fisico")).andExpect(status().isOk());
+        mvc.perform(get("/api/empleados"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.empleados[?(@.sueldoBaseMensual == null)]", hasSize(0)));
+        mvc.perform(get("/api/empleados/0")).andExpect(status().isNotFound());
     }
 }

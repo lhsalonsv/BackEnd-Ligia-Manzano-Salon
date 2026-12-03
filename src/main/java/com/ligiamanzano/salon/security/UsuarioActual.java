@@ -1,6 +1,7 @@
 package com.ligiamanzano.salon.security;
 
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
@@ -19,5 +20,12 @@ public final class UsuarioActual {
             return Optional.of(u.idUsuario());
         }
         return Optional.empty();
+    }
+
+    public static boolean tieneRol(Rol rol) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(("ROLE_" + rol.name())::equals);
     }
 }

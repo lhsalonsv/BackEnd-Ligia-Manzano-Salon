@@ -28,6 +28,7 @@ public class ProveedorConsultaRepository {
                                 select c.fecha_compra, c.total
                                   from tb_compras c
                                  where c.id_proveedor = p.id_proveedor and c.estado <> 'ANULADA'
+                                   and c.tipo_documento_proveedor not in ('NC', 'ND')
                                  order by c.fecha_compra desc, c.id_compra desc
                                  limit 1
                           ) u on true

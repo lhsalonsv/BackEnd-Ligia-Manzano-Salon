@@ -266,8 +266,16 @@ class ContabilidadPartidasIT {
         enviar(post("/api/contabilidad/partidas/" + id + "/anular"), "{ \"motivo\": \"Revisión del auditor\", \"fecha\": \"2099-01-20\" }")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.origen").value("ANULACION"));
-        enviar(post("/api/contabilidad/periodos/2099/1/cerrar"), "").andExpect(status().isOk());
-        enviar(post("/api/contabilidad/periodos/2099/1/reabrir"), "").andExpect(status().isOk());
+        boolean hayMesesAnteriores = jdbc.sql("select count(*) from tb_periodos_contables where estado = 'ABIERTO' and anio < 2099")
+                .query(Long.class).single() > 0;
+        if (hayMesesAnteriores) {
+            sinDejarRastro(post("/api/contabilidad/periodos/2099/1/cerrar"), "")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.mensaje").value(startsWith("Solo se puede cerrar el mes abierto más antiguo")));
+        } else {
+            enviar(post("/api/contabilidad/periodos/2099/1/cerrar"), "").andExpect(status().isOk());
+            enviar(post("/api/contabilidad/periodos/2099/1/reabrir"), "").andExpect(status().isOk());
+        }
         sinDejarRastro(post("/api/contabilidad/ejercicios/2099/partida-cierre"), "").andExpect(status().isConflict());
 
         String config = leer("/api/contabilidad/configuracion").andReturn().getResponse().getContentAsString();

@@ -18,6 +18,8 @@ import com.ligiamanzano.salon.personal.repository.EmpleadoEspecialidadRepository
 import com.ligiamanzano.salon.personal.repository.EmpleadoRepository;
 import com.ligiamanzano.salon.personal.repository.EspecialidadRepository;
 import com.ligiamanzano.salon.personal.repository.HorarioEmpleadoRepository;
+import com.ligiamanzano.salon.security.Rol;
+import com.ligiamanzano.salon.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,10 +49,16 @@ public class EmpleadoService {
 
     public EmpleadosRespuestaDTO listar() {
         QuincenaDTO quincena = quincenaActual();
-        return new EmpleadosRespuestaDTO(
-                quincena,
-                configuracion.listarHorarioSalon(),
-                consultas.lista(quincena.inicio(), quincena.fin()));
+        List<EmpleadoListaDTO> empleados = consultas.lista(quincena.inicio(), quincena.fin());
+        if (UsuarioActual.tieneRol(Rol.RECEPCIONISTA)) {
+            empleados = empleados.stream().map(EmpleadoService::sinDatosPrivados).toList();
+        }
+        return new EmpleadosRespuestaDTO(quincena, configuracion.listarHorarioSalon(), empleados);
+    }
+
+    private static EmpleadoListaDTO sinDatosPrivados(EmpleadoListaDTO e) {
+        return new EmpleadoListaDTO(e.idEmpleado(), e.nombreEmpleado(), e.apellido(), e.puesto(), null, e.rol(),
+                null, e.recibeComision(), null, e.activo(), e.fechaBaja());
     }
 
     public EmpleadoFichaDTO obtener(int idEmpleado) {

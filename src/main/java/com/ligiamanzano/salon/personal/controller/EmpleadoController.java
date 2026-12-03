@@ -22,11 +22,13 @@ public class EmpleadoController {
     private final EmpleadoService service;
 
     @GetMapping
+    @PreAuthorize(Permisos.TODOS)
     public EmpleadosRespuestaDTO listar() {
         return service.listar();
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize(Permisos.PERSONAL_LECTURA)
     public EmpleadoFichaDTO obtener(@PathVariable int id) {
         return service.obtener(id);
     }
