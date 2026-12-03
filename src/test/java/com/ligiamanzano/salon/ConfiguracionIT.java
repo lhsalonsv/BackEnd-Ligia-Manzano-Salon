@@ -181,6 +181,26 @@ class ConfiguracionIT {
                         """).param("u", idAdmin).query(String.class).single();
         assertEquals(habia ? "EDITAR" : "CREAR", accion);
 
+        String sinCodigos = negocio("Z9999", idDistrito, "06141234567890", "M001");
+        String conCodigos = sinCodigos.replace("\"codPuntoVenta\": \"P001\" }",
+                "\"codPuntoVenta\": \"P001\", \"codEstableMH\": \"ab12\", \"codPuntoVentaMH\": \" 0001 \" }");
+        leer("/api/configuracion/negocio")
+                .andExpect(jsonPath("$.codEstableMH").value(nullValue()))
+                .andExpect(jsonPath("$.codPuntoVentaMH").value(nullValue()));
+        enviar(put("/api/configuracion/negocio"), conCodigos.replace("ab12", "AB123").replace(" 0001 ", "A-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codEstableMH").value("Exactamente 4 letras o números"))
+                .andExpect(jsonPath("$.campos.codPuntoVentaMH").value("Exactamente 4 letras o números"));
+        enviar(put("/api/configuracion/negocio"), conCodigos)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codEstableMH").value("AB12"))
+                .andExpect(jsonPath("$.codPuntoVentaMH").value("0001"));
+        assertEquals("AB12", jdbc.sql("select cod_estable_mh from tb_emisores order by id_emisor limit 1").query(String.class).single());
+        enviar(put("/api/configuracion/negocio"), conCodigos.replace("\"ab12\"", "\"\"").replace("\" 0001 \"", "null"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codEstableMH").value(nullValue()))
+                .andExpect(jsonPath("$.codPuntoVentaMH").value(nullValue()));
+
         leer("/api/configuracion/negocio")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nit").value("06141234567890"))

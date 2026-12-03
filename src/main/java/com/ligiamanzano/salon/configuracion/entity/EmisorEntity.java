@@ -51,7 +51,7 @@ public class EmisorEntity {
     private String correo;
 
     @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(name = "cod_estable_mh", length = 4, insertable = false, updatable = false)
+    @Column(name = "cod_estable_mh", length = 4)
     private String codEstableMh;
 
     @JdbcTypeCode(SqlTypes.CHAR)
@@ -59,7 +59,7 @@ public class EmisorEntity {
     private String codEstable;
 
     @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(name = "cod_punto_venta_mh", length = 4, insertable = false, updatable = false)
+    @Column(name = "cod_punto_venta_mh", length = 4)
     private String codPuntoVentaMh;
 
     @JdbcTypeCode(SqlTypes.CHAR)

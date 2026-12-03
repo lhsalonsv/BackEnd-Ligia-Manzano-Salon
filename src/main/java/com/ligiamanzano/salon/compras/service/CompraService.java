@@ -68,13 +68,26 @@ public class CompraService {
     private final CuentaContableService cuentas;
     private final BitacoraService bitacora;
 
-    public ComprasPaginaDTO listar(String buscar, String filtro, Integer idProveedor, int pagina, int tamano) {
+    public ComprasPaginaDTO listar(String buscar, String filtro, Integer idProveedor, String codigoGeneracion, int pagina, int tamano) {
+        String codigo = Texto.limpio(codigoGeneracion);
+        if (codigo != null) {
+            List<CompraListaDTO> contenido = consultas.pagina(null, null, uuid(codigo), Filtro.TODAS, 0, 1);
+            return new ComprasPaginaDTO(contenido, contenido.size(), consultas.conteos(null, null), consultas.delMes());
+        }
         String texto = Texto.limpio(buscar);
         Filtro elegido = Filtro.desde(filtro);
         Map<String, Long> conteos = consultas.conteos(texto, idProveedor);
         List<CompraListaDTO> contenido = consultas.pagina(
-                texto, idProveedor, elegido, Math.max(pagina, 0), PaginaDTO.tamanoSeguro(tamano));
+                texto, idProveedor, null, elegido, Math.max(pagina, 0), PaginaDTO.tamanoSeguro(tamano));
         return new ComprasPaginaDTO(contenido, conteos.get(elegido.clave()), conteos, consultas.delMes());
+    }
+
+    private static UUID uuid(String codigo) {
+        if (codigo.matches("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")) {
+            return UUID.fromString(codigo);
+        }
+        String mensaje = "El código de generación tiene 36 caracteres: 8-4-4-4-12.";
+        throw new OperacionInvalidaException(mensaje, "DATOS_INVALIDOS", Map.of("codigoGeneracion", mensaje));
     }
 
     public CompraDetalleDTO obtener(int idCompra) {

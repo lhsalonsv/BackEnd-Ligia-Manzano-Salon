@@ -14,5 +14,7 @@ public record NegocioRequest(
         @NotBlank(message = "Escribe el teléfono") @Size(max = 30, message = "Hasta 30 caracteres") String telefono,
         @NotBlank(message = "Escribe el correo") @Email(message = "Correo no válido") @Size(max = 100, message = "Hasta 100 caracteres") String correo,
         @NotBlank(message = "Escribe el código del establecimiento") @Pattern(regexp = "^[MBSP]\\d{3}$", message = "Usa una letra M, B, S o P y 3 dígitos (M001)") String codEstable,
-        @NotBlank(message = "Escribe el código del punto de venta") @Pattern(regexp = "^P\\d{3}$", message = "Usa P y 3 dígitos (P001)") String codPuntoVenta
+        @NotBlank(message = "Escribe el código del punto de venta") @Pattern(regexp = "^P\\d{3}$", message = "Usa P y 3 dígitos (P001)") String codPuntoVenta,
+        @Pattern(regexp = "^\\s*([A-Za-z0-9]{4})?\\s*$", message = "Exactamente 4 letras o números") String codEstableMH,
+        @Pattern(regexp = "^\\s*([A-Za-z0-9]{4})?\\s*$", message = "Exactamente 4 letras o números") String codPuntoVentaMH
 ) {}

@@ -24,9 +24,10 @@ public class CompraController {
     public ComprasPaginaDTO listar(@RequestParam(required = false) String buscar,
                                    @RequestParam(defaultValue = "todas") String filtro,
                                    @RequestParam(required = false) Integer idProveedor,
+                                   @RequestParam(required = false) String codigoGeneracion,
                                    @RequestParam(defaultValue = "0") int pagina,
                                    @RequestParam(defaultValue = "50") int tamano) {
-        return service.listar(buscar, filtro, idProveedor, pagina, tamano);
+        return service.listar(buscar, filtro, idProveedor, codigoGeneracion, pagina, tamano);
     }
 
     @GetMapping("/{id}")

@@ -37,7 +37,7 @@ public class NegocioService {
         return repo.findFirstByOrderByIdEmisorAsc()
                 .map(this::convertirADTO)
                 .orElseGet(() -> new NegocioDTO(null, null, null, null, null, null, null, null, null, null,
-                        null, null, AMBIENTE_PRUEBAS, null, consultas.ultimoEnvio(), ultimoCambio()));
+                        null, null, null, null, AMBIENTE_PRUEBAS, null, consultas.ultimoEnvio(), ultimoCambio()));
     }
 
     @Transactional
@@ -87,6 +87,13 @@ public class NegocioService {
         e.setCorreo(Texto.limpio(dto.correo()).toLowerCase(Locale.ROOT));
         e.setCodEstable(dto.codEstable().trim().toUpperCase(Locale.ROOT));
         e.setCodPuntoVenta(dto.codPuntoVenta().trim().toUpperCase(Locale.ROOT));
+        e.setCodEstableMh(codigoMh(dto.codEstableMH()));
+        e.setCodPuntoVentaMh(codigoMh(dto.codPuntoVentaMH()));
+    }
+
+    private static String codigoMh(String valor) {
+        String limpio = Texto.limpio(valor);
+        return limpio == null ? null : limpio.toUpperCase(Locale.ROOT);
     }
 
     private NegocioDTO convertirADTO(EmisorEntity e) {
@@ -103,6 +110,8 @@ public class NegocioService {
                 e.getCorreo(),
                 e.getCodEstable(),
                 e.getCodPuntoVenta(),
+                e.getCodEstableMh(),
+                e.getCodPuntoVentaMh(),
                 e.getAmbiente() == null ? AMBIENTE_PRUEBAS : e.getAmbiente(),
                 e.getCertificadoVence(),
                 consultas.ultimoEnvio(),
@@ -123,6 +132,8 @@ public class NegocioService {
         datos.put("correo", e.getCorreo());
         datos.put("codEstable", e.getCodEstable());
         datos.put("codPuntoVenta", e.getCodPuntoVenta());
+        datos.put("codEstableMH", e.getCodEstableMh());
+        datos.put("codPuntoVentaMH", e.getCodPuntoVentaMh());
         return datos;
     }
 

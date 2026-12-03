@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
@@ -70,6 +71,8 @@ public class CompraConsultaRepository {
                     or unaccent(lower(coalesce(p.nombre_comercial, '') || ' ' || p.razon_social))
                        like '%' || unaccent(lower(cast(:buscar as text))) || '%')
                and (cast(:idProveedor as integer) is null or c.id_proveedor = cast(:idProveedor as integer))
+               and (cast(:codigoGeneracion as uuid) is null
+                    or (c.codigo_generacion_proveedor = cast(:codigoGeneracion as uuid) and c.estado <> 'ANULADA'))
             """;
 
     private final JdbcClient jdbc;
@@ -105,6 +108,7 @@ public class CompraConsultaRepository {
         return jdbc.sql(sql.toString())
                 .param("buscar", buscar)
                 .param("idProveedor", idProveedor)
+                .param("codigoGeneracion", null)
                 .param("hoy", Fechas.hoy())
                 .query((rs, n) -> {
                     Map<String, Long> conteos = new LinkedHashMap<>();
@@ -116,7 +120,7 @@ public class CompraConsultaRepository {
                 .single();
     }
 
-    public List<CompraListaDTO> pagina(String buscar, Integer idProveedor, Filtro filtro, int pagina, int tamano) {
+    public List<CompraListaDTO> pagina(String buscar, Integer idProveedor, UUID codigoGeneracion, Filtro filtro, int pagina, int tamano) {
         String sql = """
                 select c.id_compra, c.numero_compra, c.fecha_compra, c.id_proveedor,
                        coalesce(p.nombre_comercial, p.razon_social) as nombre_proveedor,
@@ -130,6 +134,7 @@ public class CompraConsultaRepository {
         return jdbc.sql(sql)
                 .param("buscar", buscar)
                 .param("idProveedor", idProveedor)
+                .param("codigoGeneracion", codigoGeneracion)
                 .param("hoy", Fechas.hoy())
                 .param("tamano", tamano)
                 .param("saltar", (long) pagina * tamano)

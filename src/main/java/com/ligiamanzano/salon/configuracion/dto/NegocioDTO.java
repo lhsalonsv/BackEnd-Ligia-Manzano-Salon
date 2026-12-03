@@ -15,6 +15,8 @@ public record NegocioDTO(
         String correo,
         String codEstable,
         String codPuntoVenta,
+        String codEstableMH,
+        String codPuntoVentaMH,
         String ambiente,
         LocalDate certificadoVence,
         UltimoEnvioDTO ultimoEnvio,

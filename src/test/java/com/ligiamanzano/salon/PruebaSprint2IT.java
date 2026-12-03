@@ -241,6 +241,22 @@ class PruebaSprint2IT {
         int idCompra1 = valor(r1, "$.idCompra");
         String numero1 = valor(r1, "$.numeroCompra");
 
+        leer("/api/compras", "codigoGeneracion", codigo(sufijo, 1).toLowerCase(), "buscar", "no-coincide", "idProveedor", "999999")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contenido", hasSize(1)))
+                .andExpect(jsonPath("$.contenido[0].idCompra").value(idCompra1))
+                .andExpect(jsonPath("$.contenido[0].tipoDocumentoProveedor").value("CCF"))
+                .andExpect(jsonPath("$.totalElementos").value(1))
+                .andExpect(jsonPath("$.conteos.todas").isNumber())
+                .andExpect(jsonPath("$.mes.cantidad").isNumber());
+        leer("/api/compras", "codigoGeneracion", codigo(sufijo, 7))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contenido", hasSize(0)))
+                .andExpect(jsonPath("$.totalElementos").value(0));
+        leer("/api/compras", "codigoGeneracion", "no-es-un-uuid")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigoGeneracion").value("El código de generación tiene 36 caracteres: 8-4-4-4-12."));
+
         enviar(post("/api/compras"), compra1)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("COMPRA_DUPLICADA"))
