@@ -45,7 +45,7 @@ public class DteController {
     }
 
     @PostMapping("/{id}/invalidar")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.RECEPCION)
     public DteDetalleDTO invalidar(@PathVariable int id, @RequestBody InvalidacionRequest dto) {
         return invalidaciones.invalidar(id, dto);
     }

@@ -873,7 +873,7 @@ class VentaIT {
         when(hacienda.anular(anyString(), anyString())).thenReturn(Optional.of(procesado("SELLODELEVENTO")));
         assertEquals(3, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
 
-        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado: la tarjeta se pasó dos veces.", null,
+        invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado: la tarjeta se pasó dos veces.", null,
                 reembolso(efectivo, "30.00", null) + ", " + reembolso(tarjeta, "30.00", "Anulación voucher 4512")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("INVALIDADO"))
@@ -930,7 +930,7 @@ class VentaIT {
                 .thenReturn(Optional.of(rechazado("DOCUMENTO NO VALIDO", "Revise el sello")), Optional.of(procesado("SELLODELEVENTO")));
         String cuerpo = invalidacion(1, "La razón social era de otra empresa.", otra, "");
 
-        invalidar(idCcf, administradora, cuerpo)
+        invalidar(idCcf, sesion, cuerpo)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("RECHAZADO_MH"))
                 .andExpect(jsonPath("$.mensaje").value(startsWith("Hacienda rechazó la anulación: DOCUMENTO NO VALIDO")))
@@ -941,7 +941,7 @@ class VentaIT {
                 .andExpect(jsonPath("$.invalidacion.estado").value("RECHAZADO"))
                 .andExpect(jsonPath("$.invalidacion.reemplazo.idDte").value(notNullValue()));
 
-        String respuesta = invalidar(idCcf, administradora, cuerpo)
+        String respuesta = invalidar(idCcf, sesion, cuerpo)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("INVALIDADO"))
                 .andExpect(jsonPath("$.invalidacion.estado").value("PROCESADO"))
@@ -980,14 +980,16 @@ class VentaIT {
         int idDte = cobrarYDarElDte(venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
         String valida = invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "35.00", null));
 
-        invalidar(idDte, sesion, valida).andExpect(status().isForbidden());
-        invalidar(idDte, administradora, valida)
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"))
                 .andExpect(jsonPath("$.mensaje").value("Su usuario no está enlazado a una empleada con DUI: no puede anular documentos."));
         prepararAnulacion();
-        invalidar(0, administradora, valida).andExpect(status().isNotFound());
         invalidar(idDte, administradora, valida)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        invalidar(0, sesion, valida).andExpect(status().isNotFound());
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"))
                 .andExpect(jsonPath("$.mensaje").value("El documento todavía no tiene el sello de Hacienda."));
@@ -999,52 +1001,52 @@ class VentaIT {
                 efectivo, null)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.idDte");
         jdbc.sql("update tb_dtes set estado = 'PROCESADO', sello_recibido = rpad('NC', 40, '0'), fh_procesamiento = now() where id_dte = :d")
                 .param("d", idNc).update();
-        invalidar(idCcf, administradora, valida)
+        invalidar(idCcf, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("TIENE_NC"));
-        invalidar(idNc, administradora, valida)
+        invalidar(idNc, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("La nota de crédito no se anula desde aquí, por ahora."));
 
         sellar(idDte);
-        invalidar(idDte, administradora, "{ }")
+        invalidar(idDte, sesion, "{ }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.tipoAnulacion").exists())
                 .andExpect(jsonPath("$.campos.motivo").value("Escribe el motivo, de 5 a 200 caracteres."))
                 .andExpect(jsonPath("$.campos.solicitante-nombre").exists())
                 .andExpect(jsonPath("$.campos.solicitante-tipo").value("Elige el tipo de documento."))
                 .andExpect(jsonPath("$.campos.solicitante-numero").exists());
-        invalidar(idDte, administradora, valida.replace("00000001-1", "000000011"))
+        invalidar(idDte, sesion, valida.replace("00000001-1", "000000011"))
                 .andExpect(jsonPath("$.campos.solicitante-numero").value("El DUI va así: 00000000-0."));
-        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(tarjeta, "35.00", "1")))
+        invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(tarjeta, "35.00", "1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.reembolso-0").value("Elige una de las formas con que se pagó la venta."))
                 .andExpect(jsonPath("$.campos.reembolsos").value(startsWith("Falta devolver $35.00 con ")));
-        invalidar(idDte, administradora, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "30.00", null)))
+        invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "30.00", null)))
                 .andExpect(jsonPath("$.campos.reembolso-0").value(allOf(startsWith("Con "), endsWith(" se devuelven $35.00, lo mismo que se pagó."))));
-        invalidar(idDte, administradora, invalidacion(1, "Cobro duplicado de prueba.", null, ""))
+        invalidar(idDte, sesion, invalidacion(1, "Cobro duplicado de prueba.", null, ""))
                 .andExpect(jsonPath("$.campos.cliente").value("El reemplazo tiene que ser otra clienta."));
 
         jdbc.sql("update tb_emisores set cod_estable_mh = null where activo").update();
-        invalidar(idDte, administradora, valida)
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("EMISOR_FALTANTE"));
         jdbc.sql("update tb_emisores set cod_estable_mh = '0001' where activo").update();
 
         when(hacienda.conectado()).thenReturn(false);
-        invalidar(idDte, administradora, valida)
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.codigo").value("HACIENDA_SIN_RESPUESTA"));
         assertEquals(0, contar("select count(*) from tb_dtes_invalidaciones where id_dte = :d", "d", idDte));
         when(hacienda.conectado()).thenReturn(true);
 
         jdbc.sql("update tb_cajas set estado = 'CERRADA', cerrada_en = now() where id_caja = :c").param("c", idCaja).update();
-        invalidar(idDte, administradora, valida)
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
 
         jdbc.sql("update tb_dtes set fh_procesamiento = now() - interval '4 months' where id_dte = :d").param("d", idDte).update();
-        invalidar(idDte, administradora, valida)
+        invalidar(idDte, sesion, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"));
         verify(hacienda, never()).anular(anyString(), anyString());
