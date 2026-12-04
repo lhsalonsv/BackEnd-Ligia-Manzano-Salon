@@ -623,9 +623,9 @@ class PruebaSprint2IT {
         mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.tipoDocumentoProveedor").value("Elige el tipo de documento"));
-        mvc.perform(post("/api/productos/1/ajustes").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/libros-iva").param("periodo", "2026-11")).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventario/registro").param("periodo", "2026-11")).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventario-fisico")).andExpect(status().isForbidden());
@@ -657,5 +657,16 @@ class PruebaSprint2IT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.empleados[?(@.sueldoBaseMensual == null)]", hasSize(0)));
         mvc.perform(get("/api/empleados/0")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "CONTADOR")
+    void contadorAjustaExistencias() throws Exception {
+        mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
+                .andExpect(status().isNotFound());
     }
 }

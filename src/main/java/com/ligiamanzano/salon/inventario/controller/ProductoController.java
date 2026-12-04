@@ -45,7 +45,7 @@ public class ProductoController {
     }
 
     @PostMapping("/{id}/ajustes")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.AJUSTE_INVENTARIO)
     public ProductoDetalleDTO ajustar(@PathVariable int id, @Valid @RequestBody AjusteRequest dto) {
         return service.ajustar(id, dto);
     }
