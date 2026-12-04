@@ -5,6 +5,7 @@ import java.util.List;
 
 public record ServicioDetalleDTO(
         Integer idServicio,
+        String codigo,
         String nombreServicio,
         String descripcion,
         Integer idEspecialidad,

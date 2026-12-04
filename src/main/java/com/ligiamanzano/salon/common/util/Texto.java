@@ -13,6 +13,11 @@ public final class Texto {
         return recortado.isEmpty() ? null : recortado;
     }
 
+    public static String mayusculas(String valor) {
+        String recortado = limpio(valor);
+        return recortado == null ? null : recortado.toUpperCase(Locale.ROOT);
+    }
+
     public static String minusculas(String valor) {
         String recortado = limpio(valor);
         return recortado == null ? null : recortado.toLowerCase(Locale.ROOT);

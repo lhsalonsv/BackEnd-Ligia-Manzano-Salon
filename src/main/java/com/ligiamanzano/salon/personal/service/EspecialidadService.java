@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,16 +38,21 @@ public class EspecialidadService {
         return idEspecialidad != null && repo.existsById(idEspecialidad);
     }
 
+    public String letra(Integer idEspecialidad) {
+        return idEspecialidad == null ? null : repo.findById(idEspecialidad).map(EspecialidadEntity::getLetra).orElse(null);
+    }
+
     @Transactional
     public EspecialidadDTO crear(EspecialidadRequest dto) {
         String nombre = Texto.limpio(dto.nombreEspecialidad());
         revisarQueNoExista(nombre, null);
         EspecialidadEntity e = new EspecialidadEntity();
         e.setNombreEspecialidad(nombre);
+        e.setLetra(Texto.mayusculas(dto.letra()));
         repo.save(e);
         bitacora.registrarCambios(BitacoraService.SERVICIOS, "CREAR", ENTIDAD, e.getIdEspecialidad(),
-                "Agregó la especialidad " + nombre, null, Map.of("nombreEspecialidad", nombre));
-        return new EspecialidadDTO(e.getIdEspecialidad(), e.getNombreEspecialidad(), List.of());
+                "Agregó la especialidad " + nombre, null, datosBitacora(e));
+        return new EspecialidadDTO(e.getIdEspecialidad(), e.getNombreEspecialidad(), e.getLetra(), List.of());
     }
 
     @Transactional
@@ -55,11 +61,13 @@ public class EspecialidadService {
         String nombre = Texto.limpio(dto.nombreEspecialidad());
         revisarQueNoExista(nombre, idEspecialidad);
         String antes = e.getNombreEspecialidad();
+        Map<String, Object> datosAntes = datosBitacora(e);
         e.setNombreEspecialidad(nombre);
+        e.setLetra(Texto.mayusculas(dto.letra()));
         repo.flush();
         bitacora.registrarCambios(BitacoraService.SERVICIOS, "EDITAR", ENTIDAD, idEspecialidad,
-                "Cambió la especialidad " + antes + " a " + nombre,
-                Map.of("nombreEspecialidad", antes), Map.of("nombreEspecialidad", nombre));
+                antes.equals(nombre) ? "Editó la especialidad " + nombre : "Cambió la especialidad " + antes + " a " + nombre,
+                datosAntes, datosBitacora(e));
         return consultas.especialidadesConEmpleados().stream()
                 .filter(x -> x.idEspecialidad() == idEspecialidad)
                 .findFirst()
@@ -88,8 +96,14 @@ public class EspecialidadService {
         repo.delete(e);
         repo.flush();
         bitacora.registrarCambios(BitacoraService.SERVICIOS, "BORRAR", ENTIDAD, idEspecialidad,
-                "Borró la especialidad " + e.getNombreEspecialidad(),
-                Map.of("nombreEspecialidad", e.getNombreEspecialidad()), null);
+                "Borró la especialidad " + e.getNombreEspecialidad(), datosBitacora(e), null);
+    }
+
+    private static Map<String, Object> datosBitacora(EspecialidadEntity e) {
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("nombreEspecialidad", e.getNombreEspecialidad());
+        datos.put("letra", e.getLetra());
+        return datos;
     }
 
     private EspecialidadEntity buscar(int idEspecialidad) {

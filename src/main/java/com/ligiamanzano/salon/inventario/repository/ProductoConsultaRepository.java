@@ -22,7 +22,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ProductoConsultaRepository {
 
-    private static final long LLAVE_CODIGO_PRODUCTO = 4_201_002L;
 
     public enum Filtro {
         TODOS("todos", "b.activo"),
@@ -140,18 +139,6 @@ public class ProductoConsultaRepository {
         return jdbc.sql("select coalesce(round(sum(cantidad_disponible * costo_unitario), 2), 0.00) from tb_lotes")
                 .query(BigDecimal.class)
                 .single();
-    }
-
-    public String siguienteCodigo() {
-        jdbc.sql("select 1 from pg_advisory_xact_lock(:llave)").param("llave", LLAVE_CODIGO_PRODUCTO).query(Integer.class).single();
-        int ultimo = jdbc.sql("""
-                        select coalesce(max(cast(substring(codigo from 3) as integer)), 0)
-                          from tb_productos
-                         where codigo ~* '^P-[0-9]{1,9}$'
-                        """)
-                .query(Integer.class)
-                .single();
-        return "P-%04d".formatted(ultimo + 1);
     }
 
     public Nombres nombres(int idProducto) {

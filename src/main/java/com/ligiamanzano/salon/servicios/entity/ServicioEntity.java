@@ -17,6 +17,9 @@ public class ServicioEntity {
     @Column(name = "id_servicio")
     private Integer idServicio;
 
+    @Column(name = "codigo", unique = true, length = 25)
+    private String codigo;
+
     @Column(name = "nombre_servicio", nullable = false, length = 80)
     private String nombreServicio;
 

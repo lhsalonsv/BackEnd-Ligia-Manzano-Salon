@@ -55,7 +55,8 @@ public class VentaService {
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2);
 
-    private record LineaRevisada(LineaVentaRequest pedido, String nombre, short codUnidadMedida, Producto producto, Empleada empleada) {}
+    private record LineaRevisada(LineaVentaRequest pedido, String nombre, String codigo, short codUnidadMedida, Producto producto,
+                                 Empleada empleada) {}
 
     private final VentaRepository repo;
     private final DetalleVentaRepository detalleRepo;
@@ -179,7 +180,7 @@ public class VentaService {
                 : calculo.bruto().divide(BigDecimal.valueOf(p.cantidad()), 2, RoundingMode.HALF_UP);
         return new DteService.Item(
                 p.idProducto() != null ? 1 : 2,
-                l.producto() == null ? null : l.producto().codigo(),
+                l.codigo(),
                 l.codUnidadMedida(),
                 l.nombre(),
                 p.cantidad(),
@@ -255,6 +256,7 @@ public class VentaService {
             LineaVentaRequest l = detalle.get(i);
             String problema = null;
             String nombre = null;
+            String codigo = null;
             short unidad = UNIDAD_SERVICIO;
             Producto producto = null;
             if ((l.idServicio() == null) == (l.idProducto() == null)) {
@@ -269,6 +271,7 @@ public class VentaService {
                     problema = "ese servicio no existe o está inactivo.";
                 } else {
                     nombre = s.get().nombre();
+                    codigo = s.get().codigo();
                     int comparacion = l.precioUnitario().compareTo(s.get().precio());
                     if (s.get().precioDesde() && comparacion < 0) {
                         problema = "el precio de " + nombre + " es desde $" + s.get().precio().toPlainString() + ": no puede ser menor.";
@@ -283,6 +286,7 @@ public class VentaService {
                 } else {
                     producto = p.get();
                     nombre = producto.nombre();
+                    codigo = producto.codigo();
                     unidad = producto.codUnidadMedida();
                     if (l.precioUnitario().compareTo(producto.precio()) != 0) {
                         problema = "el precio de " + nombre + " es $" + producto.precio().toPlainString() + ".";
@@ -300,7 +304,7 @@ public class VentaService {
                 else if (!e.get().trabaja()) campos.put("empleado-" + i, e.get().nombre() + " ya no trabaja en el salón.");
                 else empleada = e.get();
             }
-            if (problema == null && empleada != null) revisadas.add(new LineaRevisada(l, nombre, unidad, producto, empleada));
+            if (problema == null && empleada != null) revisadas.add(new LineaRevisada(l, nombre, codigo, unidad, producto, empleada));
         }
         return revisadas;
     }

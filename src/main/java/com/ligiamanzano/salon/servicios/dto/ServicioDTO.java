@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 public record ServicioDTO(
         Integer idServicio,
+        String codigo,
         String nombreServicio,
         String descripcion,
         Integer idEspecialidad,

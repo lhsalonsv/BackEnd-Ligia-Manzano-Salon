@@ -45,6 +45,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -582,8 +583,18 @@ class VentaIT {
 
     @Test
     void elDetalleDeUnaFactura() throws Exception {
+        jdbc.sql("update tb_servicios set codigo = :c where id_servicio = :s").param("c", "CPOS-" + sufijo).param("s", corte).update();
         int idDte = cobrarYDarElDte(venta("01", null, null, "0", null,
                 servicio(corte, "35.00", karla) + ", " + producto(idProducto, 2, "12.50", karla), pago(efectivo, "60.00", null, null)));
+        mvc.perform(put("/api/productos/" + idProducto).with(authentication(administradora)).contentType(MediaType.APPLICATION_JSON)
+                        .content(jdbc.sql("""
+                                select json_build_object('nombreProducto', nombre_producto, 'codigo', 'OTRO-' || :s, 'descripcion', null,
+                                       'idMarca', id_marca, 'idCategoria', id_categoria, 'codUnidadMedida', cod_unidad_medida,
+                                       'precioVenta', precio_venta, 'comisionFija', comision_fija, 'stockMinimo', 0, 'activo', true)::text
+                                  from tb_productos where id_producto = :p
+                                """).param("s", sufijo).param("p", idProducto).query(String.class).single()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigo").value("Ya se vendió: el código no se puede cambiar porque va en sus facturas."));
         String numero = jdbc.sql("select numero_control from tb_dtes where id_dte = :d").param("d", idDte).query(String.class).single();
         detalle(idDte)
                 .andExpect(status().isOk())
@@ -593,6 +604,8 @@ class VentaIT {
                 .andExpect(jsonPath("$.cobradoPor").value("Prueba POS"))
                 .andExpect(jsonPath("$.totalPagar").value(60.00))
                 .andExpect(jsonPath("$.lineas.length()").value(2))
+                .andExpect(jsonPath("$.json.cuerpoDocumento[0].codigo").value("CPOS-" + sufijo))
+                .andExpect(jsonPath("$.json.cuerpoDocumento[1].codigo").value("POS-" + sufijo))
                 .andExpect(jsonPath("$.lineas[0].tipo").value("SERVICIO"))
                 .andExpect(jsonPath("$.lineas[0].descripcion").value("Corte POS " + sufijo))
                 .andExpect(jsonPath("$.lineas[0].venta").value(35.00))

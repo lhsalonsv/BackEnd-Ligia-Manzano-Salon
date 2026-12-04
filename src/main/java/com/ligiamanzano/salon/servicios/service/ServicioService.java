@@ -4,6 +4,7 @@ import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.repository.CodigoRepository;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.service.ParametroService;
@@ -33,6 +34,7 @@ public class ServicioService {
 
     private final ServicioRepository repo;
     private final ServicioConsultaRepository consultas;
+    private final CodigoRepository codigos;
     private final EspecialidadService especialidades;
     private final ParametroService parametros;
     private final BitacoraService bitacora;
@@ -55,6 +57,7 @@ public class ServicioService {
         validar(dto, null);
         ServicioEntity s = new ServicioEntity();
         convertirAEntity(dto, s);
+        s.setCodigo(codigoNuevo(dto, null));
         s.setActivo(true);
         repo.save(s);
         bitacora.registrarCambios(BitacoraService.SERVICIOS, "CREAR", ENTIDAD, s.getIdServicio(),
@@ -68,6 +71,7 @@ public class ServicioService {
         validar(dto, idServicio);
         Map<String, Object> antes = datosBitacora(s);
         convertirAEntity(dto, s);
+        if (s.getCodigo() == null) s.setCodigo(codigoNuevo(dto, idServicio));
         bitacora.registrarCambios(BitacoraService.SERVICIOS, "EDITAR", ENTIDAD, idServicio,
                 "Editó el servicio " + s.getNombreServicio(), antes, datosBitacora(s));
         return convertirADetalle(s);
@@ -106,6 +110,27 @@ public class ServicioService {
                 });
     }
 
+    private String codigoNuevo(ServicioRequest dto, Integer idServicio) {
+        String codigo = Texto.mayusculas(dto.codigo());
+        if (codigo == null) {
+            String letra = especialidades.letra(dto.idEspecialidad());
+            return letra == null ? null : codigos.siguiente(letra);
+        }
+        codigos.bloquearSerie(codigo);
+        codigos.servicioConCodigo(codigo, idServicio).ifPresent(nombre -> {
+            throw codigoRepetido("Ese código ya es de «" + nombre + "».");
+        });
+        codigos.productoConCodigo(codigo, null).ifPresent(nombre -> {
+            throw codigoRepetido("Ese código ya es del producto «" + nombre + "».");
+        });
+        return codigo;
+    }
+
+    private static ConflictoException codigoRepetido(String mensaje) {
+        return new ConflictoException(mensaje, "SERVICIO_DUPLICADO",
+                Map.of("codigo", "Ya hay un servicio o producto con este código."));
+    }
+
     private static void convertirAEntity(ServicioRequest dto, ServicioEntity s) {
         s.setNombreServicio(Texto.limpio(dto.nombreServicio()));
         s.setIdEspecialidad(dto.idEspecialidad());
@@ -116,7 +141,7 @@ public class ServicioService {
     }
 
     private static ServicioDTO convertirADTO(ServicioEntity s) {
-        return new ServicioDTO(s.getIdServicio(), s.getNombreServicio(), s.getDescripcion(), s.getIdEspecialidad(),
+        return new ServicioDTO(s.getIdServicio(), s.getCodigo(), s.getNombreServicio(), s.getDescripcion(), s.getIdEspecialidad(),
                 s.getDuracionMin(), s.getPrecio(), s.isPrecioDesde(), s.isActivo());
     }
 
@@ -125,7 +150,7 @@ public class ServicioService {
         OffsetDateTime desde = Fechas.inicioDelDia(primeroDelMes);
         OffsetDateTime hasta = Fechas.inicioDelDia(primeroDelMes.plusMonths(1));
         int id = s.getIdServicio();
-        return new ServicioDetalleDTO(id, s.getNombreServicio(), s.getDescripcion(), s.getIdEspecialidad(),
+        return new ServicioDetalleDTO(id, s.getCodigo(), s.getNombreServicio(), s.getDescripcion(), s.getIdEspecialidad(),
                 s.getDuracionMin(), s.getPrecio(), s.isPrecioDesde(), s.isActivo(),
                 consultas.vecesEnElPeriodo(id, desde, hasta),
                 consultas.tieneVentas(id),
@@ -134,6 +159,7 @@ public class ServicioService {
 
     private static Map<String, Object> datosBitacora(ServicioEntity s) {
         Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("codigo", s.getCodigo());
         datos.put("nombreServicio", s.getNombreServicio());
         datos.put("idEspecialidad", s.getIdEspecialidad());
         datos.put("descripcion", s.getDescripcion());

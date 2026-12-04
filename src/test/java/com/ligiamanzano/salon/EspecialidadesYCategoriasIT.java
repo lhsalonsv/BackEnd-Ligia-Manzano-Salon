@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.*;
@@ -254,30 +255,24 @@ class EspecialidadesYCategoriasIT {
 
     @Test
     @WithMockUser(roles = "ADMINISTRADOR")
-    void elCodigoDelProductoEsOpcional() throws Exception {
+    void losCodigosDeProductosYServicios() throws Exception {
         int idMarca = nuevo("tb_marcas", "id_marca", "nombre_marca", "Marca código " + sufijo);
         int idCategoria = nuevo("tb_categorias", "id_categoria", "nombre_categoria", "Cat código " + sufijo);
-        int mayor = jdbc.sql("""
-                        select coalesce(max(cast(substring(codigo from 3) as integer)), 0)
-                          from tb_productos where codigo ~* '^P-[0-9]{1,9}$'
-                        """).query(Integer.class).single();
-        producto("p-" + String.format("%04d", mayor + 3), idMarca, idCategoria);
-        producto("P-12A" + sufijo, idMarca, idCategoria);
-        String primero = "P-%04d".formatted(mayor + 4);
-        String segundo = "P-%04d".formatted(mayor + 5);
+        producto(siguiente("V", 3), idMarca, idCategoria);
+        String primero = siguiente("V", 1);
+        String segundo = siguiente("V", 2);
 
-        String respuesta = mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+        Integer idProducto = JsonPath.read(mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
                         .content(productoJson("null", idMarca, idCategoria)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.codigo").value(primero))
-                .andReturn().getResponse().getContentAsString();
-        Integer idProducto = JsonPath.read(respuesta, "$.idProducto");
+                .andReturn().getResponse().getContentAsString(), "$.idProducto");
         mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
                         .content(productoJson("\"  \"", idMarca, idCategoria)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.codigo").value(segundo));
         mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
-                        .content(productoJson("\"MI-" + sufijo + "\"", idMarca, idCategoria)))
+                        .content(productoJson("\"mi-" + sufijo + "\"", idMarca, idCategoria)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.codigo").value("MI-" + sufijo));
         mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
@@ -288,11 +283,105 @@ class EspecialidadesYCategoriasIT {
                         .content(productoJson("\"con espacio\"", idMarca, idCategoria)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.codigo").value("Solo letras, números y guiones"));
-
         mvc.perform(put("/api/productos/" + idProducto).contentType(MediaType.APPLICATION_JSON)
                         .content(productoJson("null", idMarca, idCategoria)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigo").value(primero));
+
+        int idCabello = id(especialidad(post("/api/especialidades"), "Cabello código " + sufijo, "\"z\"")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.letra").value("Z")), "$.idEspecialidad");
+        int idColor = id(especialidad(post("/api/especialidades"), "Color código " + sufijo, "\" Z \"")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.letra").value("Z")), "$.idEspecialidad");
+        especialidad(post("/api/especialidades"), "Otra código " + sufijo, "\"v\"")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.letra").value("Una letra de la A a la Z, sin la V (es de los productos)"));
+        especialidad(post("/api/especialidades"), "Otra código " + sufijo, "\"ZZ\"")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.letra").exists());
+        int idVarias = id(especialidad(post("/api/especialidades"), "Varias código " + sufijo, "null")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.letra").value(nullValue())), "$.idEspecialidad");
+        mvc.perform(get("/api/especialidades"))
+                .andExpect(jsonPath("$[?(@.idEspecialidad == " + idColor + ")].letra").value(contains("Z")));
+
+        String z1 = siguiente("Z", 1);
+        String z2 = siguiente("Z", 2);
+        int idCorte = id(servicio(post("/api/servicios"), "null", "Corte código", idCabello)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value(z1)), "$.idServicio");
+        servicio(post("/api/servicios"), "null", "Tinte código", idColor)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value(z2));
+        servicio(post("/api/servicios"), "\"zx-" + sufijo + "\"", "Manual código", idVarias)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value("ZX-" + sufijo));
+        servicio(post("/api/servicios"), "\"" + primero + "\"", "Choca producto", idCabello)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("SERVICIO_DUPLICADO"))
+                .andExpect(jsonPath("$.mensaje").value("Ese código ya es del producto «Producto prueba " + sufijo + "»."))
+                .andExpect(jsonPath("$.campos.codigo").value("Ya hay un servicio o producto con este código."));
+        servicio(post("/api/servicios"), "\"" + z1.toLowerCase() + "\"", "Choca servicio", idCabello)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("Ese código ya es de «Corte código " + sufijo + "»."));
+        servicio(post("/api/servicios"), "\"con espacio\"", "Mal código", idCabello)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigo").value("Hasta 25 letras, números o guiones"));
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson("\"" + z1 + "\"", idMarca, idCategoria)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("PRODUCTO_DUPLICADO"))
+                .andExpect(jsonPath("$.mensaje").value("Ese código ya es del servicio «Corte código " + sufijo + "»."))
+                .andExpect(jsonPath("$.campos.codigo").value("Ya hay un servicio con este código."));
+
+        int idSinCodigo = id(servicio(post("/api/servicios"), "null", "Sin código", idVarias)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value(nullValue())), "$.idServicio");
+        especialidad(put("/api/especialidades/" + idVarias), "Varias código " + sufijo, "\"z\"")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.letra").value("Z"));
+        String z3 = siguiente("Z", 1);
+        servicio(put("/api/servicios/" + idSinCodigo), "null", "Sin código", idVarias)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(z3));
+        servicio(put("/api/servicios/" + idCorte), "\"OTRO-" + sufijo + "\"", "Corte código", idCabello)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(z1));
+        especialidad(put("/api/especialidades/" + idCabello), "Cabello código " + sufijo, "null")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.letra").value(nullValue()));
+        mvc.perform(get("/api/servicios"))
+                .andExpect(jsonPath("$.servicios[?(@.idServicio == " + idCorte + ")].codigo").value(contains(z1)));
+        mvc.perform(get("/api/servicios/" + idCorte)).andExpect(jsonPath("$.codigo").value(z1));
+    }
+
+    String siguiente(String letra, int salto) {
+        int mayor = jdbc.sql("""
+                        select coalesce(max(substr(codigo, 2)::integer), 0)
+                          from (select codigo from tb_servicios
+                                union all select codigo from tb_productos
+                                union all select regexp_split_to_table(valor, '\\s+') from tb_parametros
+                                           where clave = 'CODIGOS_SISTEMA_ANTERIOR') c
+                         where codigo ~ ('^' || :letra || '[0-9]{1,9}$')
+                        """).param("letra", letra).query(Integer.class).single();
+        return letra + String.format("%03d", mayor + salto);
+    }
+
+    ResultActions especialidad(MockHttpServletRequestBuilder peticion, String nombre, String letra) throws Exception {
+        return mvc.perform(peticion.contentType(MediaType.APPLICATION_JSON)
+                .content("{ \"nombreEspecialidad\": \"" + nombre + "\", \"letra\": " + letra + " }"));
+    }
+
+    ResultActions servicio(MockHttpServletRequestBuilder peticion, String codigo, String nombre, int idEspecialidad) throws Exception {
+        return mvc.perform(peticion.contentType(MediaType.APPLICATION_JSON).content("""
+                { "codigo": %s, "nombreServicio": "%s %s", "idEspecialidad": %d, "descripcion": null,
+                  "duracionMin": 30, "precio": 10.00, "precioDesde": false }
+                """.formatted(codigo, nombre, sufijo, idEspecialidad)));
+    }
+
+    static int id(ResultActions r, String ruta) throws Exception {
+        return JsonPath.read(r.andReturn().getResponse().getContentAsString(), ruta);
     }
 
     @Test

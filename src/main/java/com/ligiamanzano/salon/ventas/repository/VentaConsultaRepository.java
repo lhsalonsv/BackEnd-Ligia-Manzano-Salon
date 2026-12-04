@@ -15,7 +15,7 @@ public class VentaConsultaRepository {
 
     public record Producto(String nombre, String codigo, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, boolean activo) {}
 
-    public record Servicio(String nombre, BigDecimal precio, boolean precioDesde, boolean activo) {}
+    public record Servicio(String nombre, String codigo, BigDecimal precio, boolean precioDesde, boolean activo) {}
 
     public record Empleada(String nombre, boolean trabaja, boolean recibeComision) {}
 
@@ -32,9 +32,9 @@ public class VentaConsultaRepository {
     }
 
     public Optional<Servicio> servicio(int idServicio) {
-        return jdbc.sql("select nombre_servicio, precio, precio_desde, activo from tb_servicios where id_servicio = :id")
+        return jdbc.sql("select nombre_servicio, codigo, precio, precio_desde, activo from tb_servicios where id_servicio = :id")
                 .param("id", idServicio)
-                .query((rs, n) -> new Servicio(rs.getString("nombre_servicio"), rs.getBigDecimal("precio"),
+                .query((rs, n) -> new Servicio(rs.getString("nombre_servicio"), rs.getString("codigo"), rs.getBigDecimal("precio"),
                         rs.getBoolean("precio_desde"), rs.getBoolean("activo")))
                 .optional();
     }

@@ -5,6 +5,7 @@ import com.ligiamanzano.salon.catalogos.service.CatalogoService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.repository.CodigoRepository;
 import com.ligiamanzano.salon.common.response.PaginaDTO;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.service.ParametroService;
@@ -35,6 +36,7 @@ public class ProductoService {
 
     private final ProductoRepository repo;
     private final ProductoConsultaRepository consultas;
+    private final CodigoRepository codigos;
     private final InventarioService inventario;
     private final CategoriaService categorias;
     private final MarcaService marcas;
@@ -73,7 +75,7 @@ public class ProductoService {
         validar(dto, null);
         ProductoEntity p = new ProductoEntity();
         convertirAEntity(dto, p);
-        if (p.getCodigo() == null) p.setCodigo(consultas.siguienteCodigo());
+        if (p.getCodigo() == null) p.setCodigo(codigos.siguiente(CodigoRepository.SERIE_PRODUCTOS));
         repo.save(p);
         bitacora.registrarCambios(BitacoraService.INVENTARIO, "CREAR", ENTIDAD, p.getIdProducto(),
                 "Creó el producto " + p.getNombreProducto(), null, datosBitacora(p));
@@ -87,7 +89,15 @@ public class ProductoService {
         Map<String, Object> antes = datosBitacora(p);
         String codigoActual = p.getCodigo();
         convertirAEntity(dto, p);
-        if (p.getCodigo() == null) p.setCodigo(codigoActual);
+        if (p.getCodigo() == null) {
+            p.setCodigo(codigoActual);
+        } else if (!p.getCodigo().equals(codigoActual) && codigos.productoVendido(idProducto)) {
+            if (!p.getCodigo().equalsIgnoreCase(codigoActual)) {
+                throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+                        Map.of("codigo", "Ya se vendió: el código no se puede cambiar porque va en sus facturas."));
+            }
+            p.setCodigo(codigoActual);
+        }
         bitacora.registrarCambios(BitacoraService.INVENTARIO, "EDITAR", ENTIDAD, idProducto,
                 "Editó el producto " + p.getNombreProducto(), antes, datosBitacora(p));
         return convertirADetalle(p);
@@ -151,8 +161,13 @@ public class ProductoService {
         if (!campos.isEmpty()) {
             throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
         }
-        String codigo = Texto.limpio(dto.codigo());
+        String codigo = Texto.mayusculas(dto.codigo());
         if (codigo == null) return;
+        codigos.bloquearSerie(codigo);
+        codigos.servicioConCodigo(codigo, null).ifPresent(nombre -> {
+            throw new ConflictoException("Ese código ya es del servicio «" + nombre + "».", "PRODUCTO_DUPLICADO",
+                    Map.of("codigo", "Ya hay un servicio con este código."));
+        });
         repo.findFirstByCodigoIgnoreCase(codigo)
                 .filter(otro -> !otro.getIdProducto().equals(idActual))
                 .ifPresent(otro -> {
@@ -165,7 +180,7 @@ public class ProductoService {
     }
 
     private static void convertirAEntity(ProductoRequest dto, ProductoEntity p) {
-        p.setCodigo(Texto.limpio(dto.codigo()));
+        p.setCodigo(Texto.mayusculas(dto.codigo()));
         p.setNombreProducto(Texto.limpio(dto.nombreProducto()));
         p.setDescripcion(Texto.limpio(dto.descripcion()));
         p.setIdMarca(dto.idMarca());

@@ -73,7 +73,7 @@ public class EmpleadoConsultaRepository {
     public List<EspecialidadDTO> especialidadesConEmpleados() {
         Map<Integer, EspecialidadDTO> porId = new LinkedHashMap<>();
         jdbc.sql("""
-                        select es.id_especialidad, es.nombre_especialidad, e.id_empleado,
+                        select es.id_especialidad, es.nombre_especialidad, es.letra, e.id_empleado,
                                e.nombre_empleado || ' ' || e.apellido as nombre_completo, e.puesto
                           from tb_especialidades es
                           left join (tb_empleado_especialidad ee
@@ -84,8 +84,9 @@ public class EmpleadoConsultaRepository {
                 .query((RowCallbackHandler) rs -> {
                     int idEspecialidad = rs.getInt("id_especialidad");
                     String nombre = rs.getString("nombre_especialidad");
+                    String letra = rs.getString("letra");
                     EspecialidadDTO especialidad = porId.computeIfAbsent(
-                            idEspecialidad, id -> new EspecialidadDTO(id, nombre, new ArrayList<>()));
+                            idEspecialidad, id -> new EspecialidadDTO(id, nombre, letra, new ArrayList<>()));
                     int idEmpleado = rs.getInt("id_empleado");
                     if (!rs.wasNull()) {
                         especialidad.empleados().add(new EmpleadoResumenDTO(

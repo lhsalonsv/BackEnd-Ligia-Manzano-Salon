@@ -5,6 +5,8 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 
 public record ServicioRequest(
+        @Size(max = 25, message = "Hasta 25 letras, números o guiones")
+        @Pattern(regexp = "^\\s*[A-Za-z0-9-]*\\s*$", message = "Hasta 25 letras, números o guiones") String codigo,
         @NotBlank(message = "Escribe el nombre") @Size(max = 80) String nombreServicio,
         @NotNull(message = "Elige la especialidad") Integer idEspecialidad,
         @Size(max = 300) String descripcion,
