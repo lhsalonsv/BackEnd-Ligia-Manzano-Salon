@@ -7,6 +7,7 @@ import com.ligiamanzano.salon.facturacion.dto.NotaCreditoRequest;
 import com.ligiamanzano.salon.facturacion.service.DteConsultaService;
 import com.ligiamanzano.salon.facturacion.service.InvalidacionService;
 import com.ligiamanzano.salon.facturacion.service.NotaCreditoService;
+import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Permisos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -32,6 +33,7 @@ public class DteController {
     private final DteConsultaService service;
     private final NotaCreditoService notasCredito;
     private final InvalidacionService invalidaciones;
+    private final TransmisionService transmision;
 
     @GetMapping
     public DtesDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -53,6 +55,8 @@ public class DteController {
     @PostMapping("/{id}/nota-credito")
     @PreAuthorize(Permisos.ADMIN)
     public ResponseEntity<DteDetalleDTO> notaCredito(@PathVariable int id, @RequestBody NotaCreditoRequest dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(notasCredito.emitir(id, dto));
+        DteDetalleDTO nc = notasCredito.emitir(id, dto);
+        DteDetalleDTO respuesta = transmision.transmitir(nc.idDte()).isPresent() ? service.obtener(nc.idDte()) : nc;
+        return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 }

@@ -70,6 +70,15 @@ public class HaciendaClient {
         return enviar(ambiente, "/fesv/anulardte", cuerpo, firmado);
     }
 
+    public Optional<RespuestaHacienda> consultar(String ambiente, String tipoDte, String codigoGeneracion) {
+        if (!conectado()) return Optional.empty();
+        Map<String, Object> cuerpo = new LinkedHashMap<>();
+        cuerpo.put("nitEmisor", firmador.nit());
+        cuerpo.put("tdte", tipoDte);
+        cuerpo.put("codigoGeneracion", codigoGeneracion);
+        return enviar(ambiente, "/fesv/recepcion/consultadte/", cuerpo, null);
+    }
+
     private Optional<RespuestaHacienda> enviar(String ambiente, String ruta, Map<String, Object> cuerpo, String firmado) {
         for (int intento = 0; intento < 2; intento++) {
             Optional<String> token = tokens.token(ambiente);

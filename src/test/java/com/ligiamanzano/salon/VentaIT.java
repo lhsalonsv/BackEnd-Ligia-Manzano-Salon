@@ -3,9 +3,11 @@ package com.ligiamanzano.salon;
 import com.jayway.jsonpath.JsonPath;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.facturacion.EsquemasDte;
+import com.ligiamanzano.salon.facturacion.firma.FirmadorDte;
 import com.ligiamanzano.salon.facturacion.hacienda.HaciendaClient;
 import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.service.DiasHabiles;
+import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -59,6 +61,8 @@ class VentaIT {
     @Autowired UsuarioRepository usuarios;
     @Autowired EntityManager em;
     @MockitoBean HaciendaClient hacienda;
+    @MockitoBean FirmadorDte firmador;
+    @Autowired TransmisionService transmision;
 
     String sufijo;
     Authentication sesion;
@@ -1069,5 +1073,100 @@ class VentaIT {
     @WithMockUser(roles = "CONTADOR")
     void elContadorNoCobra() throws Exception {
         mvc.perform(post("/api/ventas").contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
+    }
+
+    String ventaSencilla() {
+        return venta("01", null, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null));
+    }
+
+    Map<String, Object> estadoDte(int idDte) {
+        em.clear();
+        return jdbc.sql("""
+                        select d.estado, d.sello_recibido, d.dte_firmado,
+                               (select count(*) from tb_dtes_transmisiones t where t.id_dte = d.id_dte) as intentos,
+                               (select string_agg(t.servicio || ':' || coalesce(t.http_status::text, '-') || ':' || coalesce(t.estado, '-')
+                                                  || ':' || coalesce(t.error, '-'), ',' order by t.intento)
+                                  from tb_dtes_transmisiones t where t.id_dte = d.id_dte) as historial,
+                               (select count(*) from tb_bitacora b where b.modulo = 'HACIENDA' and b.entidad = 'DTE'
+                                   and b.entidad_id = d.numero_control and b.id_usuario is null) as bitacora_sistema
+                          from tb_dtes d where d.id_dte = :d
+                        """).param("d", idDte).query().singleRow();
+    }
+
+    @Test
+    void laVentaSeTransmiteAlCobrar() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        String sello = "2026TRANSMITIDA" + "0".repeat(25);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(new RespuestaHacienda(200, "PROCESADO", sello, OffsetDateTime.now(), "10", "001", "RECIBIDO",
+                        List.of(), "firma.jws.prueba")));
+        String r = cobrar(ventaSencilla())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dte.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.dte.selloRecibido").value(sello))
+                .andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        Map<String, Object> d = estadoDte(idDte);
+        assertEquals("PROCESADO", d.get("estado"));
+        assertEquals(sello, String.valueOf(d.get("sello_recibido")).trim());
+        assertEquals("firma.jws.prueba", d.get("dte_firmado"));
+        assertEquals("RECEPCION:200:PROCESADO:-", d.get("historial"));
+        assertEquals(1L, ((Number) d.get("bitacora_sistema")).longValue());
+    }
+
+    @Test
+    void siHaciendaRechazaLaVentaQuedaCobradaYElDteRechazado() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("RECEPTOR NO VÁLIDO", "Campo receptor.nombre")));
+        String r = cobrar(ventaSencilla())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dte.estado").value("RECHAZADO"))
+                .andExpect(jsonPath("$.dte.selloRecibido").value(nullValue()))
+                .andReturn().getResponse().getContentAsString();
+        int idVenta = JsonPath.read(r, "$.idVenta");
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        assertEquals("RECHAZADO", estadoDte(idDte).get("estado"));
+        assertEquals(1L, contar("select count(*) from tb_ventas where id_venta = :v and estado = 'COBRADA'", "v", idVenta));
+    }
+
+    @Test
+    void sinRespuestaQuedaPendienteYElReintentoConsultaAntesDeReenviar() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString())).thenReturn(Optional.empty());
+        String r = cobrar(ventaSencilla())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dte.estado").value("PENDIENTE"))
+                .andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        String codigo = JsonPath.read(r, "$.dte.codigoGeneracion");
+        assertEquals("RECEPCION:-:-:Hacienda no respondió", estadoDte(idDte).get("historial"));
+
+        transmision.reintentarPendientes();
+        assertEquals(1L, ((Number) estadoDte(idDte).get("intentos")).longValue());
+
+        jdbc.sql("update tb_dtes_transmisiones set enviado_en = now() - interval '5 minutes' where id_dte = :d").param("d", idDte).update();
+        String sello = "2026YALLEGABA" + "0".repeat(27);
+        when(hacienda.consultar(anyString(), anyString(), anyString())).thenReturn(Optional.of(procesado(sello)));
+        when(firmador.firmar(anyString())).thenReturn("firma.repetida");
+        transmision.reintentarPendientes();
+        Map<String, Object> d = estadoDte(idDte);
+        assertEquals("PROCESADO", d.get("estado"));
+        assertEquals("firma.repetida", d.get("dte_firmado"));
+        assertEquals("RECEPCION:-:-:Hacienda no respondió,CONSULTA:200:PROCESADO:-", d.get("historial"));
+        verify(hacienda).consultar(anyString(), org.mockito.ArgumentMatchers.eq("01"), org.mockito.ArgumentMatchers.eq(codigo));
+        verify(hacienda, times(1)).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    void sinCredencialesNoSeTransmite() throws Exception {
+        when(hacienda.conectado()).thenReturn(false);
+        String r = cobrar(ventaSencilla())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dte.estado").value("PENDIENTE"))
+                .andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        assertEquals(0L, ((Number) estadoDte(idDte).get("intentos")).longValue());
+        verify(hacienda, never()).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
     }
 }

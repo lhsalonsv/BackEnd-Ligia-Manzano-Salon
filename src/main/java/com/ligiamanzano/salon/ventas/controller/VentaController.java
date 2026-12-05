@@ -1,6 +1,9 @@
 package com.ligiamanzano.salon.ventas.controller;
 
+import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
+import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Permisos;
+import com.ligiamanzano.salon.ventas.dto.DteVentaDTO;
 import com.ligiamanzano.salon.ventas.dto.VentaDTO;
 import com.ligiamanzano.salon.ventas.dto.VentaRequest;
 import com.ligiamanzano.salon.ventas.service.VentaService;
@@ -20,9 +23,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class VentaController {
 
     private final VentaService service;
+    private final TransmisionService transmision;
 
     @PostMapping
     public ResponseEntity<VentaDTO> cobrar(@RequestBody VentaRequest dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.cobrar(dto));
+        VentaDTO venta = service.cobrar(dto);
+        VentaDTO respuesta = transmision.transmitir(venta.dte().idDte())
+                .map(r -> conRespuesta(venta, r))
+                .orElse(venta);
+        return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
+    }
+
+    private static VentaDTO conRespuesta(VentaDTO v, RespuestaHacienda r) {
+        DteVentaDTO d = v.dte();
+        String estado = r.procesado() ? RespuestaHacienda.PROCESADO : RespuestaHacienda.RECHAZADO;
+        return new VentaDTO(v.idVenta(), v.tipoDte(), v.subtotalSinIva(), v.iva(), v.descuento(), v.total(), v.cambio(),
+                new DteVentaDTO(d.idDte(), d.tipoDte(), d.numeroControl(), d.codigoGeneracion(), estado,
+                        r.procesado() ? r.selloRecibido() : null, d.fecEmi(), d.horEmi()));
     }
 }
