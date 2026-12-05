@@ -98,10 +98,14 @@ public class InvalidacionRepository {
     }
 
     public void resultadoDte(int idDte, RespuestaHacienda r) {
-        jdbc.sql("update tb_dtes set estado = :estado, sello_recibido = :sello, fh_procesamiento = :fh where id_dte = :id")
+        jdbc.sql("""
+                update tb_dtes set estado = :estado, sello_recibido = :sello, fh_procesamiento = :fh,
+                                   dte_firmado = coalesce(cast(:firmado as text), dte_firmado)
+                 where id_dte = :id""")
                 .param("estado", r.procesado() ? RespuestaHacienda.PROCESADO : RespuestaHacienda.RECHAZADO)
                 .param("sello", r.procesado() ? r.selloRecibido() : null)
                 .param("fh", r.fhProcesamiento())
+                .param("firmado", r.documentoFirmado())
                 .param("id", idDte)
                 .update();
     }
