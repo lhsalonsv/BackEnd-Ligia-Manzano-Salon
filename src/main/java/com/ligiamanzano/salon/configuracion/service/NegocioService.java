@@ -3,6 +3,7 @@ package com.ligiamanzano.salon.configuracion.service;
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.catalogos.service.CatalogoService;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
+import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.dto.NegocioDTO;
 import com.ligiamanzano.salon.configuracion.dto.NegocioRequest;
@@ -68,6 +69,9 @@ public class NegocioService {
         }
         if (!catalogos.existeDistrito(dto.idDistrito())) {
             campos.put("idDistrito", "No está en el catálogo de distritos.");
+        }
+        if (!Documentos.nitHomologadoValido(dto.nit().trim())) {
+            campos.put("nit", Documentos.NIT_INVALIDO);
         }
         if (!campos.isEmpty()) {
             throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);

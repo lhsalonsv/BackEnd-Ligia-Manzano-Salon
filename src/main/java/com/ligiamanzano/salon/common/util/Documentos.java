@@ -3,6 +3,7 @@ package com.ligiamanzano.salon.common.util;
 public final class Documentos {
 
     public static final String DUI_INVALIDO = "Ese DUI no existe: revisa el último dígito.";
+    public static final String NIT_INVALIDO = "Ese NIT de 9 dígitos (DUI homologado) no existe: revisa el último dígito.";
 
     private Documentos() {
     }

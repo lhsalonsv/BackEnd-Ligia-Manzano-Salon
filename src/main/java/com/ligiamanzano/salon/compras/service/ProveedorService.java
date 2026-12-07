@@ -2,7 +2,9 @@ package com.ligiamanzano.salon.compras.service;
 
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
+import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.compras.dto.ProveedorFichaDTO;
 import com.ligiamanzano.salon.compras.dto.ProveedorListaDTO;
@@ -95,6 +97,10 @@ public class ProveedorService {
     }
 
     private void validar(ProveedorRequest dto, Integer idActual) {
+        if (!Documentos.nitHomologadoValido(dto.nit().trim())) {
+            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+                    Map.of("nit", Documentos.NIT_INVALIDO));
+        }
         repo.findFirstByNit(dto.nit().trim())
                 .filter(otro -> !otro.getIdProveedor().equals(idActual))
                 .ifPresent(otro -> {

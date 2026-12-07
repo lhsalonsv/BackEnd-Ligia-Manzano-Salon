@@ -97,7 +97,7 @@ public class ClienteService {
             campos.put("numDocumento", Documentos.DUI_INVALIDO);
         }
         if (!Documentos.nitHomologadoValido(Texto.limpio(dto.nit()))) {
-            campos.put("nit", "Ese NIT de 9 dígitos (DUI homologado) no existe: revisa el último dígito.");
+            campos.put("nit", Documentos.NIT_INVALIDO);
         }
         validarCreditoFiscal(dto, campos);
         if (!campos.isEmpty()) {
