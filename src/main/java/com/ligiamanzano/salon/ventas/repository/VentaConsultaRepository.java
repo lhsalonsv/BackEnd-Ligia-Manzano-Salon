@@ -1,5 +1,7 @@
 package com.ligiamanzano.salon.ventas.repository;
 
+import com.ligiamanzano.salon.common.util.Documentos;
+import com.ligiamanzano.salon.common.util.Texto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -19,7 +21,7 @@ public class VentaConsultaRepository {
 
     public record Empleada(String nombre, boolean trabaja, boolean recibeComision) {}
 
-    public record Cliente(String nombre, List<String> faltanParaCredito, boolean activo) {}
+    public record Cliente(String nombre, List<String> faltanParaCredito, boolean activo, String documentoInvalido) {}
 
     private final JdbcClient jdbc;
 
@@ -51,7 +53,7 @@ public class VentaConsultaRepository {
 
     public Optional<Cliente> cliente(int idCliente) {
         return jdbc.sql("""
-                        select nombre, activo,
+                        select nombre, activo, tipo_documento, num_documento, nit,
                                coalesce(trim(razon_social), '') = '' as sin_razon_social,
                                coalesce(trim(nit), '') = '' as sin_nit,
                                coalesce(trim(nrc), '') = '' as sin_nrc,
@@ -69,7 +71,12 @@ public class VentaConsultaRepository {
                     if (rs.getBoolean("sin_actividad")) faltan.add("actividad económica");
                     if (rs.getBoolean("sin_distrito")) faltan.add("distrito");
                     if (rs.getBoolean("sin_direccion")) faltan.add("dirección");
-                    return new Cliente(rs.getString("nombre"), faltan, rs.getBoolean("activo"));
+                    String dui = rs.getString("num_documento");
+                    String nit = rs.getString("nit");
+                    String invalido = dui != null && "13".equals(Texto.limpio(rs.getString("tipo_documento"))) && !Documentos.duiValido(dui.trim())
+                            ? "DUI " + dui.trim()
+                            : nit != null && !Documentos.nitHomologadoValido(nit.trim()) ? "NIT " + nit.trim() : null;
+                    return new Cliente(rs.getString("nombre"), faltan, rs.getBoolean("activo"), invalido);
                 })
                 .optional();
     }

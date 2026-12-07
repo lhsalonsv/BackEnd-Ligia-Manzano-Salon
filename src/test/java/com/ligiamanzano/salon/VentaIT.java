@@ -545,6 +545,12 @@ class VentaIT {
                         "Carmen no tiene razón social, NIT, NRC, actividad económica, distrito y dirección: complételos en Clientes."));
         cobrar(venta("03", sinDireccion, null, "0", null, corte35, efectivo35))
                 .andExpect(jsonPath("$.campos.cliente").value("Tienda no tiene actividad económica, distrito y dirección: complételos en Clientes."));
+        int duiMalo = insertar("""
+                insert into tb_clientes (nombre, apellido, telefono, tipo_documento, num_documento)
+                values ('Julia', :a, '7000-0001', '13', '87654321-5') returning id_cliente
+                """, "a", "POS " + sufijo);
+        cobrar(venta("01", duiMalo, null, "0", null, corte35, efectivo35))
+                .andExpect(jsonPath("$.campos.cliente").value("El DUI 87654321-5 de Julia no existe: corrígelo en Clientes antes de cobrar."));
         assertEquals(0, contar("select count(*) from tb_ventas where id_caja = :c", "c", idCaja));
     }
 

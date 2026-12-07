@@ -240,7 +240,9 @@ public class VentaService {
         }
         consultas.cliente(dto.idCliente()).ifPresentOrElse(c -> {
             if (!c.activo()) campos.put("cliente", "Esa clienta está inactiva.");
-            else if (credito && !c.faltanParaCredito().isEmpty()) {
+            else if (c.documentoInvalido() != null) {
+                campos.put("cliente", "El " + c.documentoInvalido() + " de " + c.nombre() + " no existe: corrígelo en Clientes antes de cobrar.");
+            } else if (credito && !c.faltanParaCredito().isEmpty()) {
                 campos.put("cliente", c.nombre() + " no tiene " + Texto.enumerar(c.faltanParaCredito()) + ": complételos en Clientes.");
             }
         }, () -> campos.put("cliente", "Esa clienta no existe."));
