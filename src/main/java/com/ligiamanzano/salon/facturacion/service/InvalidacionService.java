@@ -8,6 +8,7 @@ import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
 import com.ligiamanzano.salon.common.exception.ServicioNoDisponibleException;
 import com.ligiamanzano.salon.common.exception.SinPermisoException;
+import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.facturacion.dto.DteDetalleDTO;
@@ -184,6 +185,8 @@ public class InvalidacionService {
             campos.put("solicitante-numero", "Escribe el número de documento, hasta 20 caracteres.");
         } else if (DUI.equals(tipo) && !numero.matches("\\d{8}-\\d")) {
             campos.put("solicitante-numero", "El DUI va así: 00000000-0.");
+        } else if (DUI.equals(tipo) && !Documentos.duiValido(numero)) {
+            campos.put("solicitante-numero", Documentos.DUI_INVALIDO);
         } else if (NIT.equals(tipo) && !numero.matches("\\d{9}|\\d{14}")) {
             campos.put("solicitante-numero", "El NIT lleva 9 o 14 dígitos, sin guiones.");
         }

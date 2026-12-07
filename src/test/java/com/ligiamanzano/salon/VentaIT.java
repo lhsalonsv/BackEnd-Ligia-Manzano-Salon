@@ -286,7 +286,7 @@ class VentaIT {
     static String invalidacion(int tipo, String motivo, Integer idClienteReemplazo, String reembolsos) {
         return """
                 { "tipoAnulacion": %d, "motivo": "%s",
-                  "solicitante": { "nombre": "Carmen Aguilar", "tipoDocumento": "13", "numDocumento": "00000001-1" },
+                  "solicitante": { "nombre": "Carmen Aguilar", "tipoDocumento": "13", "numDocumento": "00000001-8" },
                   "idClienteReemplazo": %s, "reembolsos": [ %s ] }
                 """.formatted(tipo, motivo, idClienteReemplazo, reembolsos);
     }
@@ -1033,8 +1033,10 @@ class VentaIT {
                 .andExpect(jsonPath("$.campos.solicitante-nombre").exists())
                 .andExpect(jsonPath("$.campos.solicitante-tipo").value("Elige el tipo de documento."))
                 .andExpect(jsonPath("$.campos.solicitante-numero").exists());
-        invalidar(idDte, sesion, valida.replace("00000001-1", "000000011"))
+        invalidar(idDte, sesion, valida.replace("00000001-8", "000000018"))
                 .andExpect(jsonPath("$.campos.solicitante-numero").value("El DUI va así: 00000000-0."));
+        invalidar(idDte, sesion, valida.replace("00000001-8", "00000001-1"))
+                .andExpect(jsonPath("$.campos.solicitante-numero").value("Ese DUI no existe: revisa el último dígito."));
         invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(tarjeta, "35.00", "1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.reembolso-0").value("Elige una de las formas con que se pagó la venta."))

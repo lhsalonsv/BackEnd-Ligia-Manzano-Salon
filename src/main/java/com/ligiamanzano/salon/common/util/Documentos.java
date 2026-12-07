@@ -1,0 +1,20 @@
+package com.ligiamanzano.salon.common.util;
+
+public final class Documentos {
+
+    public static final String DUI_INVALIDO = "Ese DUI no existe: revisa el último dígito.";
+
+    private Documentos() {
+    }
+
+    public static boolean duiValido(String dui) {
+        if (dui == null || !dui.matches("\\d{8}-\\d")) return false;
+        int suma = 0;
+        for (int i = 0; i < 8; i++) suma += (dui.charAt(i) - '0') * (9 - i);
+        return (10 - suma % 10) % 10 == dui.charAt(9) - '0';
+    }
+
+    public static boolean nitHomologadoValido(String nit) {
+        return nit == null || nit.length() != 9 || duiValido(nit.substring(0, 8) + "-" + nit.charAt(8));
+    }
+}

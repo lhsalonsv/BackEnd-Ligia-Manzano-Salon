@@ -4,6 +4,7 @@ import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.dto.HorarioSalonDTO;
@@ -155,6 +156,8 @@ public class EmpleadoService {
         String afp = Texto.limpio(dto.afpAdministradora());
         String nup = Texto.limpio(dto.nupAfp());
         if (afp != null && nup == null) campos.put("nupAfp", "Escribe el NUP de la AFP.");
+        String dui = Texto.limpio(dto.dui());
+        if (dui != null && !Documentos.duiValido(dui)) campos.put("dui", Documentos.DUI_INVALIDO);
         if (afp == null && nup != null) campos.put("afpAdministradora", "Elige la AFP de ese NUP.");
 
         Set<Integer> especialidades = new HashSet<>(dto.especialidades());

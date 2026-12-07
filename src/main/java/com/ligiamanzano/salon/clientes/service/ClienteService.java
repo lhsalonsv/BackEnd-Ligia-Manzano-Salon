@@ -15,6 +15,7 @@ import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
 import com.ligiamanzano.salon.common.response.PaginaDTO;
+import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import lombok.RequiredArgsConstructor;
@@ -92,6 +93,11 @@ public class ClienteService {
         String tipoDocumento = Texto.limpio(dto.tipoDocumento());
         if (numDocumento != null && tipoDocumento != null && !TIPO_DUI.equals(tipoDocumento)) {
             campos.put("numDocumento", "Por ahora solo se acepta DUI.");
+        } else if (numDocumento != null && !Documentos.duiValido(numDocumento)) {
+            campos.put("numDocumento", Documentos.DUI_INVALIDO);
+        }
+        if (!Documentos.nitHomologadoValido(Texto.limpio(dto.nit()))) {
+            campos.put("nit", "Ese NIT de 9 dígitos (DUI homologado) no existe: revisa el último dígito.");
         }
         validarCreditoFiscal(dto, campos);
         if (!campos.isEmpty()) {
