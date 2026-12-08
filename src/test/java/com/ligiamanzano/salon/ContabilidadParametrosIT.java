@@ -168,6 +168,13 @@ class ContabilidadParametrosIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.modoVentas").value("Elige Detalle o Resumen"));
         leer("/api/contabilidad/configuracion").andExpect(jsonPath("$.ctaClientes").value("9101"));
+        enviar(put("/api/contabilidad/cuentas/9101"), "{ \"nombre\": \"Detalle uno\", \"aceptaMovimiento\": true, \"activa\": false }")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CUENTA_EN_USO"))
+                .andExpect(jsonPath("$.mensaje").value("La cuenta 9101 se usa en los parámetros contables: cámbiela ahí antes de desactivarla."))
+                .andExpect(jsonPath("$.parametros[0]").value("ctaClientes"));
+        enviar(put("/api/contabilidad/cuentas/9101"), "{ \"nombre\": \"Detalle uno editado\", \"aceptaMovimiento\": true, \"activa\": true }")
+                .andExpect(status().isOk());
     }
 
     @Test

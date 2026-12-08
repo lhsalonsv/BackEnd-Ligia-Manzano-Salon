@@ -9,6 +9,7 @@ import com.ligiamanzano.salon.contabilidad.dto.CuentaContableDTO;
 import com.ligiamanzano.salon.contabilidad.dto.CuentaEdicionRequest;
 import com.ligiamanzano.salon.contabilidad.dto.CuentaNuevaRequest;
 import com.ligiamanzano.salon.contabilidad.entity.CuentaContableEntity;
+import com.ligiamanzano.salon.contabilidad.repository.ConfigContableRepository;
 import com.ligiamanzano.salon.contabilidad.repository.CuentaContableRepository;
 import com.ligiamanzano.salon.contabilidad.repository.PartidaDetalleRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ public class CuentaContableService {
 
     private final CuentaContableRepository repo;
     private final PartidaDetalleRepository detalleRepo;
+    private final ConfigContableRepository config;
     private final BitacoraService bitacora;
 
     public List<CuentaContableDTO> listar() {
@@ -58,6 +60,7 @@ public class CuentaContableService {
         if (dto.aceptaMovimiento() && repo.existsByCodigoPadre(codigo)) {
             throw errorDeCampo("aceptaMovimiento", "La cuenta " + codigo + " tiene subcuentas: no puede aceptar movimiento");
         }
+        if (c.isActiva() && !dto.activa()) revisarParametros(codigo);
         Map<String, Object> antes = datosBitacora(c);
         c.setNombre(Texto.limpio(dto.nombre()));
         c.setAceptaMovimiento(dto.aceptaMovimiento());
@@ -81,6 +84,27 @@ public class CuentaContableService {
         repo.flush();
         bitacora.registrarCambios(BitacoraService.CONTABILIDAD, "BORRAR", ENTIDAD, codigo,
                 "Borró la cuenta " + codigo + " " + c.getNombre(), datosBitacora(c), null);
+    }
+
+    private void revisarParametros(String codigo) {
+        List<String> parametros = config.parametrosConCuenta(codigo).stream().map(CuentaContableService::campo).toList();
+        if (parametros.isEmpty()) return;
+        throw new ConflictoException("La cuenta " + codigo + " se usa en los parámetros contables: cámbiela ahí antes de desactivarla.",
+                "CUENTA_EN_USO", null, Map.of("parametros", parametros));
+    }
+
+    private static String campo(String columna) {
+        StringBuilder campo = new StringBuilder();
+        boolean mayuscula = false;
+        for (char letra : columna.toCharArray()) {
+            if (letra == '_') {
+                mayuscula = true;
+            } else {
+                campo.append(mayuscula ? Character.toUpperCase(letra) : letra);
+                mayuscula = false;
+            }
+        }
+        return campo.toString();
     }
 
     public String problemaParaUsar(String codigo) {
