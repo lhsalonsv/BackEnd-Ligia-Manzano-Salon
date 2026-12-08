@@ -57,6 +57,17 @@ public class EjercicioRepository {
                 .single();
     }
 
+    public boolean mesCerrado(LocalDate fecha) {
+        return jdbc.sql("""
+                        select exists (select 1 from tb_periodos_contables
+                                        where anio = :anio and mes = :mes and estado <> 'ABIERTO')
+                        """)
+                .param("anio", fecha.getYear())
+                .param("mes", fecha.getMonthValue())
+                .query(Boolean.class)
+                .single();
+    }
+
     public void crear(short anio) {
         jdbc.sql("select fn_crear_ejercicio(cast(:anio as smallint))")
                 .param("anio", anio)

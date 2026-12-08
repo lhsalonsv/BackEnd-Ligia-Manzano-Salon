@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +30,10 @@ public class EjercicioService {
 
     public List<EjercicioDTO> listar() {
         return repo.lista(null);
+    }
+
+    public boolean mesCerrado(LocalDate fecha) {
+        return repo.mesCerrado(fecha);
     }
 
     @Transactional

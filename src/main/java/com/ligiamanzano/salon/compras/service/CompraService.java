@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,6 +39,7 @@ import java.util.regex.Pattern;
 public class CompraService {
 
     private static final String ENTIDAD = "COMPRA";
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String CCF = "CCF";
     private static final String NC = "NC";
     private static final String ND = "ND";
@@ -258,7 +260,12 @@ public class CompraService {
             campos.put("codigoGeneracionProveedor", "Escribe el código de generación del DTE (36 caracteres).");
         }
         String problemaRelacionada = revisarRelacionada(nota, dto.idCompraRelacionada(), dto.idProveedor());
-        if (problemaRelacionada != null) campos.put("idCompraRelacionada", problemaRelacionada);
+        if (problemaRelacionada != null) {
+            campos.put("idCompraRelacionada", problemaRelacionada);
+        } else if (nota) {
+            String problemaFecha = revisarFechaNota(dto.idCompraRelacionada(), dto.fechaCompra());
+            if (problemaFecha != null) campos.put("fechaCompra", problemaFecha);
+        }
         String problemaPeriodo = revisarPeriodo(dto.periodoIva(), dto.fechaCompra(), CON_IVA.contains(tipo));
         if (problemaPeriodo != null) campos.put("periodoIva", problemaPeriodo);
         if (!OPERACIONES_RENTA.contains(dto.tipoOperacionRenta())) campos.put("tipoOperacionRenta", "Código no válido.");
@@ -320,6 +327,14 @@ public class CompraService {
         return null;
     }
 
+    private String revisarFechaNota(int idCompraRelacionada, LocalDate fecha) {
+        if (fecha == null) return null;
+        CompraEntity relacionada = repo.findById(idCompraRelacionada).orElseThrow();
+        if (!fecha.isBefore(relacionada.getFechaCompra())) return null;
+        return "La nota no puede tener fecha anterior a la compra " + relacionada.getNumeroCompra()
+                + " que corrige (" + relacionada.getFechaCompra().format(DIA) + ").";
+    }
+
     private static String revisarPeriodo(LocalDate periodo, LocalDate fecha, boolean conIva) {
         if (fecha == null) return null;
         LocalDate mes = fecha.withDayOfMonth(1);
@@ -352,6 +367,9 @@ public class CompraService {
                 continue;
             }
             if (ND.equals(tipo)) return inicio + "una nota de débito no lleva productos.";
+            if (Texto.limpio(linea.descripcion()) != null || Texto.limpio(linea.codigoCuenta()) != null) {
+                return inicio + "es un producto o un gasto: quite la descripción y la cuenta, o quite el producto.";
+            }
             Integer anterior = vistos.putIfAbsent(linea.idProducto(), i + 1);
             if (anterior != null) return inicio + "ese producto ya está en la línea " + anterior + ".";
             String problema = productos.problemaParaComprar(linea.idProducto());

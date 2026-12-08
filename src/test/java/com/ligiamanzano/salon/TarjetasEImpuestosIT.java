@@ -122,6 +122,19 @@ class TarjetasEImpuestosIT {
                 codigo == null ? "null" : "\"" + codigo + "\"", periodo, liquidado, anticipo, comision, depositado, cuenta);
     }
 
+    void aEnero2099(int idLiquidacion) {
+        jdbc.sql("update tb_liquidaciones_tarjeta set fecha = date '2099-01-15' where id_liquidacion = :id")
+                .param("id", idLiquidacion).update();
+    }
+
+    void cerrarMes2099(int mes) {
+        jdbc.sql("""
+                update tb_periodos_contables
+                   set estado = 'CERRADO', cerrado_en = now(), id_usuario_cierra = (select min(id_usuario) from tb_usuarios)
+                 where anio = 2099 and mes = :mes
+                """).param("mes", mes).update();
+    }
+
     void ejercicio2099() throws Exception {
         assumeTrue(jdbc.sql("select count(*) from tb_ejercicios where anio = 2099").query(Long.class).single() == 0,
                 "Ya existe el ejercicio 2099 en development");
@@ -139,21 +152,30 @@ class TarjetasEImpuestosIT {
         int idBanco = banco();
         String numero = "LIQ-" + sufijo;
         String codigo = "a1b2c3d4-0000-4000-8000-0000000" + "%05d".formatted(Long.parseLong(sufijo));
+        String hoy = Fechas.hoy().toString();
 
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, null, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.numeroDocumento").value("Escribe el número del documento"));
-        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, "2099-01-15", "2099-01-15", "842.50", "14.91", "13.56", "814.03", "1101"))
+                .andExpect(jsonPath("$.campos.numeroDocumento").value("Escribe el número del documento"))
+                .andExpect(jsonPath("$.campos.fecha").value("No puede ser una fecha futura"));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-15", "842.50", "14.91", "13.56", "814.03", "1101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.periodoIva").value("Es el primer día del mes en que se declara (AAAA-MM-01)."))
-                .andExpect(jsonPath("$.campos.codigoCuentaBanco").value("La cuenta 1101 no acepta movimiento."));
-        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "800.00", BANCO))
+                .andExpect(jsonPath("$.campos.codigoCuentaBanco").value("Elija una cuenta de bancos (110103…)."));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", "110101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigoCuentaBanco").value("Elija una cuenta de bancos (110103…)."));
+        cerrarMes2099(2);
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-02-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.periodoIva").value("El mes 02/2099 ya está cerrado en contabilidad."));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "800.00", BANCO))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("REGLA_DE_LA_BASE"))
                 .andExpect(jsonPath("$.mensaje").value("El monto depositado tiene que ser lo liquidado menos el anticipo y la comisión: $814.03."))
                 .andExpect(jsonPath("$.campos.montoDepositado").exists());
 
-        int id = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+        int id = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andDo(print())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.nombreProveedor").value("Banco Prueba " + sufijo))
@@ -163,7 +185,8 @@ class TarjetasEImpuestosIT {
                 .andExpect(jsonPath("$.codigoCuentaBanco").value(BANCO))
                 .andExpect(jsonPath("$.nombreCuentaBanco").isString())
                 .andExpect(jsonPath("$.contabilizada").value(false)), "$.idLiquidacion");
-        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero + "B", codigo, "2099-01-16", "2099-01-01", "10.00", "0", "0", "10.00", BANCO))
+        aEnero2099(id);
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero + "B", codigo, hoy, "2099-01-01", "10.00", "0", "0", "10.00", BANCO))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.codigoGeneracion").value("Ya está registrado en la liquidación " + numero + "."));
 
@@ -171,10 +194,11 @@ class TarjetasEImpuestosIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido", hasSize(1)))
                 .andExpect(jsonPath("$.contenido[0].idLiquidacion").value(id));
-        enviar(put(LIQUIDACIONES + "/" + id), liquidacion(idBanco, numero, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "20.00", "807.59", BANCO))
+        enviar(put(LIQUIDACIONES + "/" + id), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "20.00", "807.59", BANCO))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.comisionTotal").value(20.00))
                 .andExpect(jsonPath("$.montoDepositado").value(807.59));
+        aEnero2099(id);
         assertEquals(1L, jdbc.sql("""
                         select count(*) from tb_bitacora
                          where modulo = 'COMPRAS' and accion = 'EDITAR' and entidad = 'LIQUIDACION_TARJETA' and entidad_id = :n
@@ -192,7 +216,7 @@ class TarjetasEImpuestosIT {
         leer(LIQUIDACIONES, "desde", "2099-01-01", "hasta", "2099-01-31").andExpect(jsonPath("$.contenido[0].contabilizada").value(true));
 
         String yaContabilizada = "La liquidación " + numero + " ya está contabilizada: borre el borrador o anule la partida primero";
-        sinDejarRastro(put(LIQUIDACIONES + "/" + id), liquidacion(idBanco, numero, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+        sinDejarRastro(put(LIQUIDACIONES + "/" + id), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value(yaContabilizada));
         sinDejarRastro(delete(LIQUIDACIONES + "/" + id), "")
@@ -202,8 +226,20 @@ class TarjetasEImpuestosIT {
         enviar(delete("/api/contabilidad/partidas/" + ids.get(0)), "").andExpect(status().isNoContent());
         enviar(delete(LIQUIDACIONES + "/" + id), "").andExpect(status().isNoContent());
         leer(LIQUIDACIONES, "desde", "2099-01-01", "hasta", "2099-01-31").andExpect(jsonPath("$.contenido", hasSize(0)));
-        enviar(put(LIQUIDACIONES + "/0"), liquidacion(idBanco, numero, null, "2099-01-15", "2099-01-01", "1.00", "0", "0", "1.00", BANCO))
+        enviar(put(LIQUIDACIONES + "/0"), liquidacion(idBanco, numero, null, hoy, "2099-01-01", "1.00", "0", "0", "1.00", BANCO))
                 .andExpect(status().isNotFound());
+
+        int otra = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero + "C", null, hoy, "2099-01-01", "10.00", "0", "0", "10.00", BANCO))
+                .andExpect(status().isCreated()), "$.idLiquidacion");
+        cerrarMes2099(1);
+        String mesCerrado = "La liquidación " + numero + "C es del mes 01/2099, que ya está cerrado en contabilidad.";
+        enviar(put(LIQUIDACIONES + "/" + otra), liquidacion(idBanco, numero + "C", null, hoy, "2099-03-01", "10.00", "0", "0", "10.00", BANCO))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("PERIODO_CERRADO"))
+                .andExpect(jsonPath("$.mensaje").value(mesCerrado));
+        enviar(delete(LIQUIDACIONES + "/" + otra), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value(mesCerrado));
     }
 
     @Test
@@ -217,8 +253,9 @@ class TarjetasEImpuestosIT {
                 .andExpect(jsonPath("$.mensaje").value("El mes 1/2099 no tiene IVA ni ingresos que liquidar"));
 
         int idBanco = banco();
-        enviar(post(LIQUIDACIONES), liquidacion(idBanco, "LIQ-I" + sufijo, null, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
-                .andExpect(status().isCreated());
+        int idLiquidacion = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, "LIQ-I" + sufijo, null, Fechas.hoy().toString(), "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+                .andExpect(status().isCreated()), "$.idLiquidacion");
+        aEnero2099(idLiquidacion);
         int idPartida = valor(enviar(post("/api/contabilidad/impuestos/2099/1"), "")
                 .andExpect(status().isCreated()), "$.idPartida");
         leer("/api/contabilidad/partidas/" + idPartida)

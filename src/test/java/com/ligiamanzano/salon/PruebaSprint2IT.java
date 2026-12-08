@@ -299,6 +299,9 @@ class PruebaSprint2IT {
         enviar(post("/api/compras"), compra2.replace("\"cantidad\": 12", "\"cantidad\": 0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: la cantidad tiene que ser mayor que 0."));
+        enviar(post("/api/compras"), compra2.replace("\"cantidad\": 12", "\"cantidad\": 1.5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.detalle").value("La línea 1: la cantidad tiene que ser un número entero."));
         enviar(post("/api/compras"), compra2.replace("\"idProveedor\": " + idProv, "\"idProveedor\": " + idInactivo))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.idProveedor").value("Ese proveedor está inactivo."));
@@ -441,6 +444,10 @@ class PruebaSprint2IT {
         enviar(post("/api/compras"), nota.replace("\"cantidad\": 1", "\"cantidad\": 2"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: un gasto lleva cantidad 1."));
+        enviar(post("/api/compras"), nota.replace("\"fechaCompra\": \"" + hoy, "\"fechaCompra\": \"" + LocalDate.parse(hoy).minusDays(1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fechaCompra").value("La nota no puede tener fecha anterior a la compra " + numeroCcf
+                        + " que corrige (" + LocalDate.parse(hoy).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ")."));
         ResultActions rn = enviar(post("/api/compras"), nota)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tipoDocumentoProveedor").value("NC"))
@@ -452,6 +459,9 @@ class PruebaSprint2IT {
 
         String devolucion = compra(idProv, "NC", control("05", "DEV00000"), codigo(sufijo, 3), idCcf,
                 "{ \"idProducto\": " + idA + ", \"cantidad\": 2, \"costoUnitario\": 5.00 }");
+        enviar(post("/api/compras"), devolucion.replace("\"cantidad\": 2,", "\"cantidad\": 2, \"descripcion\": \"Champú\", \"codigoCuenta\": \"51010201\","))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.detalle").value("La línea 1: es un producto o un gasto: quite la descripción y la cuenta, o quite el producto."));
         enviar(post("/api/compras"), devolucion.replace("\"idProducto\": " + idA, "\"idProducto\": " + idSinCompra))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: Nunca comprado prueba no viene en la compra " + numeroCcf + "."));
