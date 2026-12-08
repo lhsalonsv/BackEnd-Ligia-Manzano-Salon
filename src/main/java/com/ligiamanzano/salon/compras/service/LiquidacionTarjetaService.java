@@ -15,6 +15,7 @@ import com.ligiamanzano.salon.compras.repository.CompraRepository;
 import com.ligiamanzano.salon.compras.repository.LiquidacionTarjetaConsultaRepository;
 import com.ligiamanzano.salon.compras.repository.LiquidacionTarjetaRepository;
 import com.ligiamanzano.salon.contabilidad.service.CuentaContableService;
+import com.ligiamanzano.salon.contabilidad.service.EjercicioService;
 import com.ligiamanzano.salon.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -34,12 +36,15 @@ public class LiquidacionTarjetaService {
 
     private static final String ENTIDAD = "LIQUIDACION_TARJETA";
     private static final String ANULADA = "ANULADA";
+    private static final String CUENTA_BANCOS = "110103";
+    private static final DateTimeFormatter MES = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final LiquidacionTarjetaRepository repo;
     private final LiquidacionTarjetaConsultaRepository consultas;
     private final ProveedorService proveedores;
     private final CompraRepository compras;
     private final CuentaContableService cuentas;
+    private final EjercicioService ejercicios;
     private final BitacoraService bitacora;
 
     public LiquidacionesTarjetaDTO listar(LocalDate desde, LocalDate hasta) {
@@ -67,6 +72,7 @@ public class LiquidacionTarjetaService {
     @Transactional
     public LiquidacionTarjetaDTO actualizar(int idLiquidacion, LiquidacionTarjetaRequest dto) {
         LiquidacionTarjetaEntity t = buscar(idLiquidacion);
+        revisarMesAbierto(t);
         validar(dto, idLiquidacion);
         Map<String, Object> antes = datosBitacora(t);
         convertirAEntity(dto, t);
@@ -79,6 +85,7 @@ public class LiquidacionTarjetaService {
     @Transactional
     public void borrar(int idLiquidacion) {
         LiquidacionTarjetaEntity t = buscar(idLiquidacion);
+        revisarMesAbierto(t);
         Map<String, Object> antes = datosBitacora(t);
         repo.delete(t);
         repo.flush();
@@ -105,8 +112,13 @@ public class LiquidacionTarjetaService {
         }
         if (dto.periodoIva().getDayOfMonth() != 1) {
             campos.put("periodoIva", "Es el primer día del mes en que se declara (AAAA-MM-01).");
+        } else if (ejercicios.mesCerrado(dto.periodoIva())) {
+            campos.put("periodoIva", "El mes " + dto.periodoIva().format(MES) + " ya está cerrado en contabilidad.");
         }
-        String problemaCuenta = cuentas.problemaParaRegistrar(dto.codigoCuentaBanco().trim());
+        String cuentaBanco = dto.codigoCuentaBanco().trim();
+        String problemaCuenta = cuentaBanco.startsWith(CUENTA_BANCOS) && cuentaBanco.length() > CUENTA_BANCOS.length()
+                ? cuentas.problemaParaRegistrar(cuentaBanco)
+                : "Elija una cuenta de bancos (" + CUENTA_BANCOS + "…).";
         if (problemaCuenta != null) campos.put("codigoCuentaBanco", problemaCuenta);
         if (dto.codigoGeneracion() != null) {
             repo.findFirstByCodigoGeneracion(UUID.fromString(dto.codigoGeneracion()))
@@ -130,6 +142,13 @@ public class LiquidacionTarjetaService {
             throw new ConflictoException(mensaje, "REGLA_DE_LA_BASE", Map.of("montoDepositado", mensaje));
         }
         return banco.get();
+    }
+
+    private void revisarMesAbierto(LiquidacionTarjetaEntity t) {
+        if (ejercicios.mesCerrado(t.getPeriodoIva())) {
+            throw new ConflictoException("La liquidación " + t.getNumeroDocumento() + " es del mes "
+                    + t.getPeriodoIva().format(MES) + ", que ya está cerrado en contabilidad.", "PERIODO_CERRADO", null);
+        }
     }
 
     private static BigDecimal cero(BigDecimal valor) {

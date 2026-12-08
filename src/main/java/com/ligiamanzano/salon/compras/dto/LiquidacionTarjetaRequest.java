@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record LiquidacionTarjetaRequest(
-        @NotNull(message = "Escribe la fecha") LocalDate fecha,
+        @NotNull(message = "Escribe la fecha") @PastOrPresent(message = "No puede ser una fecha futura") LocalDate fecha,
         @NotNull(message = "Elige el banco") Integer idProveedor,
         @NotBlank(message = "Escribe el número del documento") @Size(max = 40, message = "Hasta 40 caracteres") String numeroDocumento,
         @Pattern(regexp = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$", message = "El código de generación tiene 36 caracteres") String codigoGeneracion,
