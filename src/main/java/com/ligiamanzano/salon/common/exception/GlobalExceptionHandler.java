@@ -1,7 +1,10 @@
 package com.ligiamanzano.salon.common.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -17,6 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -105,8 +109,34 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, Object>> jsonInvalido(HttpMessageNotReadableException e) {
+    public ResponseEntity<Map<String, Object>> jsonInvalido(HttpMessageNotReadableException e, HttpServletRequest peticion) {
+        if (e.getCause() instanceof MismatchedInputException m && esEntero(m.getTargetType()) && !m.getPath().isEmpty()) {
+            return error(HttpStatus.BAD_REQUEST, "Revise los campos marcados", "DATOS_INVALIDOS",
+                    Map.of(campoDeEntero(m.getPath(), peticion.getRequestURI()), mensajeDeEntero(m.getPath())));
+        }
         return error(HttpStatus.BAD_REQUEST, "La petición no tiene el formato esperado", "JSON_INVALIDO", null);
+    }
+
+    private static boolean esEntero(Class<?> tipo) {
+        return tipo == Integer.class || tipo == int.class || tipo == Long.class || tipo == long.class || tipo == Short.class || tipo == short.class;
+    }
+
+    private static String campoDeEntero(List<JacksonException.Reference> ruta, String uri) {
+        JacksonException.Reference primero = ruta.get(0);
+        if (primero.getPropertyName() == null) return uri.endsWith("/conteo") ? "conteo" : "lineas";
+        if (ruta.size() > 1 && ruta.get(1).getPropertyName() == null) {
+            return uri.startsWith("/api/ventas") ? "lineas" : primero.getPropertyName();
+        }
+        return primero.getPropertyName();
+    }
+
+    private static String mensajeDeEntero(List<JacksonException.Reference> ruta) {
+        for (JacksonException.Reference r : ruta) {
+            if (r.getPropertyName() == null && r.getIndex() >= 0) {
+                return "La línea " + (r.getIndex() + 1) + ": la cantidad tiene que ser un número entero.";
+            }
+        }
+        return "Tiene que ser un número entero.";
     }
 
     @ExceptionHandler(AuthorizationDeniedException.class)

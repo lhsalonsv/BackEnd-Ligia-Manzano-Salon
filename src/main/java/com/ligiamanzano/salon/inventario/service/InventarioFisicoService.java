@@ -126,6 +126,7 @@ public class InventarioFisicoService {
 
     private String revisarFilas(List<ConteoRequest> filas) {
         if (filas == null || filas.isEmpty()) return "Manda al menos un producto contado.";
+        Set<Integer> vistos = new HashSet<>();
         for (ConteoRequest fila : filas) {
             if (fila.cantidadContada() == null || fila.cantidadContada() < 0) {
                 return "Hay cantidades inválidas: tienen que ser enteros desde 0.";
@@ -133,6 +134,7 @@ public class InventarioFisicoService {
             ProductoEntity p = fila.idProducto() == null ? null : productos.findById(fila.idProducto()).orElse(null);
             if (p == null) return "El producto " + fila.idProducto() + " no existe.";
             if (!p.isActivo()) return "El producto " + p.getNombreProducto() + " está inactivo.";
+            if (!vistos.add(fila.idProducto())) return "El producto " + p.getNombreProducto() + " está dos veces en el conteo.";
             String nota = Texto.limpio(fila.nota());
             if (nota != null && nota.length() > LARGO_NOTA) {
                 return "La nota de " + p.getNombreProducto() + " admite hasta " + LARGO_NOTA + " caracteres.";

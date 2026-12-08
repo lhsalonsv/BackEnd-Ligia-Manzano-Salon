@@ -557,6 +557,12 @@ class PruebaSprint2IT {
         enviar(put("/api/inventario-fisico/" + idInv + "/conteo"), "[ { \"idProducto\": " + idA + ", \"cantidadContada\": -1 } ]")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.conteo").exists());
+        enviar(put("/api/inventario-fisico/" + idInv + "/conteo"), "[ { \"idProducto\": " + idA + ", \"cantidadContada\": 1.5 } ]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.conteo").value("La línea 1: la cantidad tiene que ser un número entero."));
+        enviar(put("/api/inventario-fisico/" + idInv + "/conteo"), "[ { \"idProducto\": " + idA + ", \"cantidadContada\": 1 }, { \"idProducto\": " + idA + ", \"cantidadContada\": 2 } ]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.conteo").value(containsString("está dos veces en el conteo")));
 
         List<Map<String, Object>> conteo = valor(leer("/api/inventario-fisico/" + idInv), "$.conteo");
         String filas = conteo.stream().map(f -> {

@@ -542,6 +542,10 @@ class VentaIT {
                 .andExpect(jsonPath("$.campos.motivoDescuento").value("Escribe el motivo del descuento."));
         cobrar(venta("01", null, null, "100.00", "Mucho", corte35, efectivo35))
                 .andExpect(jsonPath("$.campos.descuento").value("No puede pasar de $35.00."));
+        cobrar(venta("01", null, null, "0", null, producto(idProducto, 1, "12.50", null).replace("\"cantidad\": 1", "\"cantidad\": 1.5"),
+                pago(efectivo, "12.50", null, null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.lineas").value("La línea 1: la cantidad tiene que ser un número entero."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(efectivo, "30.00", null, null)))
                 .andExpect(jsonPath("$.campos.pagos").value("Los pagos suman $30.00 y el total es $35.00."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", null, null)))
