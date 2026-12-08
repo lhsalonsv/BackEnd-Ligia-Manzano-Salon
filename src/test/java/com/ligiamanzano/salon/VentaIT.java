@@ -1298,17 +1298,35 @@ class VentaIT {
         assertEquals("123456784", JsonPath.read(enviado.getAllValues().get(1), "$.receptor.numDocumento"));
         String json = enviado.getAllValues().get(2);
         assertEquals("", EsquemasDte.errores(json));
-        assertEquals("12345678-4", JsonPath.read(json, "$.receptor.numDocumento"));
+        assertEquals("123456784", JsonPath.read(json, "$.receptor.numDocumento"));
+        assertEquals("36", JsonPath.read(json, "$.receptor.tipoDocumento"));
         assertEquals("Ana Prueba", JsonPath.read(json, "$.receptor.nombre"));
         Map<String, Object> d = estadoDte(idDte);
         assertEquals("PROCESADO", d.get("estado"));
         assertEquals(sello, String.valueOf(d.get("sello_recibido")).trim());
-        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_num_documento = '12345678-4'", "d", idDte));
+        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_num_documento = '123456784' and receptor_tipo_documento = '36'", "d", idDte));
         assertEquals(2L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'REENVIAR' and entidad_id = :n",
                 "n", JsonPath.read(r, "$.dte.numeroControl")));
         reenviar(idDte, sesion, "{\"receptor\": null}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+    }
+
+    @Test
+    void elDuiDeLaClientaVaComoNitDeNueveDigitos() throws Exception {
+        int conDui = insertar("""
+                insert into tb_clientes (nombre, apellido, telefono, tipo_documento, num_documento)
+                values ('Rosa', :a, '7000-0002', '13', '87654321-0') returning id_cliente
+                """, "a", "POS " + sufijo);
+        String r = cobrar(venta("01", conDui, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        String json = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idDte).query(String.class).single();
+        assertEquals("", EsquemasDte.errores(json));
+        assertEquals("36", JsonPath.read(json, "$.receptor.tipoDocumento"));
+        assertEquals("876543210", JsonPath.read(json, "$.receptor.numDocumento"));
+        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_tipo_documento = '36' and receptor_num_documento = '876543210'",
+                "d", idDte));
     }
 
     @Test

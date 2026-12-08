@@ -66,13 +66,15 @@ public class ReenvioService {
             ObjectNode receptor = raiz.get("receptor") instanceof ObjectNode o ? o : nuevoReceptor((ObjectNode) raiz);
             receptor.put("nombre", nombre);
             receptor.put("correo", correo);
+            String tipoEnviado = factura ? Documentos.tipoParaHacienda(tipo) : null;
+            String numeroEnviado = factura ? Documentos.numeroParaHacienda(tipo, numero) : numero;
             if (factura) {
-                receptor.put("tipoDocumento", tipo);
-                receptor.put("numDocumento", numero);
+                receptor.put("tipoDocumento", tipoEnviado);
+                receptor.put("numDocumento", numeroEnviado);
             } else {
-                receptor.put("nit", numero);
+                receptor.put("nit", numeroEnviado);
             }
-            repo.corregir(idDte, json.writeValueAsString(raiz), factura ? tipo : null, numero, nombre, correo);
+            repo.corregir(idDte, json.writeValueAsString(raiz), tipoEnviado, numeroEnviado, nombre, correo);
         }
         bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
                 "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());
