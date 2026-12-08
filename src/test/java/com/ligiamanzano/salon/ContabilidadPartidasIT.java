@@ -175,6 +175,9 @@ class ContabilidadPartidasIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("La partida " + id + " no existe o ya está aplicada"));
 
+        enviar(post("/api/contabilidad/partidas/" + id + "/anular"), "{ \"motivo\": \"Registrada por error\", \"fecha\": \"2099-01-15\" }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fecha").value("La anulación no puede tener fecha anterior a la partida (16/01/2099)."));
         int idInversa = valor(enviar(post("/api/contabilidad/partidas/" + id + "/anular"), "{ \"motivo\": \"Registrada por error\", \"fecha\": \"2099-01-20\" }")
                 .andDo(print())
                 .andExpect(status().isCreated())

@@ -114,6 +114,10 @@ public class PartidaService {
     @Transactional
     public PartidaDetalleDTO anular(int idPartida, AnulacionRequest dto) {
         PartidaEntity p = buscar(idPartida);
+        if (dto.fecha().isBefore(p.getFecha())) {
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
+                    Map.of("fecha", "La anulación no puede tener fecha anterior a la partida (" + DIA.format(p.getFecha()) + ")."));
+        }
         int idInversa = consultas.anular(idPartida, UsuarioActual.id(), Texto.limpio(dto.motivo()), dto.fecha());
         PartidaDetalleDTO inversa = obtener(idInversa);
         bitacora.registrar(BitacoraService.CONTABILIDAD, "ANULAR", ENTIDAD, idPartida,
