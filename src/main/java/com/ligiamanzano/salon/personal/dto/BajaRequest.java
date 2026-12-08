@@ -4,4 +4,4 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
 
-public record BajaRequest(@NotNull(message = "Escribe la fecha de baja") LocalDate fechaBaja) {}
+public record BajaRequest(@NotNull(message = "Escriba la fecha de baja") LocalDate fechaBaja) {}

@@ -121,7 +121,7 @@ class ContabilizarComprasIT {
 
         enviar(sesionAdmin, post("/api/compras"), gasto(idProv, "0", null, linea("Papel", null, "4.00")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.detalle").value("La línea 1: elige la cuenta contable del gasto."));
+                .andExpect(jsonPath("$.campos.detalle").value("La línea 1: elija la cuenta contable del gasto."));
         enviar(sesionAdmin, post("/api/compras"), gasto(idProv, "0", null, linea("Papel", "5101", "4.00")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: la cuenta 5101 no acepta movimiento."));
@@ -130,7 +130,7 @@ class ContabilizarComprasIT {
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: no existe la cuenta 99999999."));
         enviar(sesionAdmin, post("/api/compras"), gasto(idProv, "2.00", null, linea("Papel", "51010201", "4.00")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.codigoCuentaExentas").value("Elige la cuenta contable de las compras exentas."));
+                .andExpect(jsonPath("$.campos.codigoCuentaExentas").value("Elija la cuenta contable de las compras exentas."));
 
         ResultActions r = enviar(sesionAdmin, post("/api/compras"),
                 gasto(idProv, "2.00", "51010205", linea("Papel", "51010201", "4.00")))
@@ -205,7 +205,7 @@ class ContabilizarComprasIT {
                 """.formatted(idAgua, idJabon))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea \"Jabón\": la cuenta 5101 no acepta movimiento."))
-                .andExpect(jsonPath("$.campos.codigoCuentaExentas").value("Elige la cuenta contable de las compras exentas."));
+                .andExpect(jsonPath("$.campos.codigoCuentaExentas").value("Elija la cuenta contable de las compras exentas."));
         enviar(sesionContador, patch(ruta), """
                 { "detalle": [ { "idDetalleCompra": 0, "codigoCuenta": "51010205" } ], "codigoCuentaExentas": "51010205" }
                 """)

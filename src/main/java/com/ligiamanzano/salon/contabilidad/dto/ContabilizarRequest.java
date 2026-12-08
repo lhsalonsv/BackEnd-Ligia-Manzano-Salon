@@ -5,6 +5,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 
 public record ContabilizarRequest(
-        @NotNull(message = "Escribe la fecha inicial") LocalDate desde,
-        @NotNull(message = "Escribe la fecha final") LocalDate hasta
+        @NotNull(message = "Escriba la fecha inicial") LocalDate desde,
+        @NotNull(message = "Escriba la fecha final") LocalDate hasta
 ) {}

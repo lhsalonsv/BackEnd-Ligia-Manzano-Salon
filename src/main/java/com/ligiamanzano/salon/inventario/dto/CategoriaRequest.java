@@ -4,5 +4,5 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record CategoriaRequest(
-        @NotBlank(message = "Escribe la categoría") @Size(max = 40, message = "Hasta 40 caracteres") String nombreCategoria
+        @NotBlank(message = "Escriba la categoría") @Size(max = 40, message = "Hasta 40 caracteres") String nombreCategoria
 ) {}

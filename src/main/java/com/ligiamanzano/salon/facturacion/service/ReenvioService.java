@@ -55,7 +55,7 @@ public class ReenvioService {
         consultas.rechazo(idDte).map(DteDetalleDTO.Rechazo::corregirHasta)
                 .filter(hasta -> hasta != null && hasta.isBefore(OffsetDateTime.now()))
                 .ifPresent(hasta -> {
-                    throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlalo y emite uno nuevo.", "ESTADO_INVALIDO", null);
+                    throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlelo y emita uno nuevo.", "ESTADO_INVALIDO", null);
                 });
         ReenvioRequest.Receptor r = dto == null ? null : dto.receptor();
         if (r == null && CREDITO_FISCAL.equals(d.tipoDte()) && d.idCliente() != null) {
@@ -106,7 +106,7 @@ public class ReenvioService {
 
     private void validar(boolean factura, String nombre, String tipo, String numero, String correo) {
         Map<String, String> campos = new LinkedHashMap<>();
-        if (nombre == null && !factura) campos.put("receptor-nombre", "Escribe el nombre o la razón social.");
+        if (nombre == null && !factura) campos.put("receptor-nombre", "Escriba el nombre o la razón social.");
         else if (nombre != null && nombre.length() > 250) campos.put("receptor-nombre", "Máximo 250 caracteres.");
         if (factura) {
             if ((tipo == null) != (numero == null)) {
@@ -128,12 +128,12 @@ public class ReenvioService {
                 campos.put("receptor-numero", "Máximo 25 caracteres.");
             }
         } else if (!factura && numero == null && !campos.containsKey("receptor-tipo")) {
-            campos.put("receptor-numero", "Escribe el NIT.");
+            campos.put("receptor-numero", "Escriba el NIT.");
         }
         if (correo != null && (correo.length() > 100 || !CORREO.matcher(correo).matches())) {
             campos.put("receptor-correo", "Ese correo no es válido.");
         }
-        if (!campos.isEmpty()) throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+        if (!campos.isEmpty()) throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
     }
 
     private static boolean duiConOSinGuion(String numero) {

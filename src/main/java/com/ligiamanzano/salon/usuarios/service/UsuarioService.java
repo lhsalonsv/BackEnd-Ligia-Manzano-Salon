@@ -91,7 +91,7 @@ public class UsuarioService {
 
         if (anterior != nuevo) {
             if (idUsuario == actual.idUsuario() && anterior == Rol.ADMINISTRADOR) {
-                throw new OperacionInvalidaException("No puedes quitarte el rol de Administrador.");
+                throw new OperacionInvalidaException("No puede quitarse el rol de Administrador.");
             }
             exigirOtroAdministradorActivo(u);
             u.setIdRol(nuevo.getId());
@@ -116,7 +116,7 @@ public class UsuarioService {
         }
         if (!activo) {
             if (idUsuario == actual.idUsuario()) {
-                throw new OperacionInvalidaException("No puedes desactivar tu propio usuario.");
+                throw new OperacionInvalidaException("No puede desactivar su propio usuario.");
             }
             exigirOtroAdministradorActivo(u);
         }

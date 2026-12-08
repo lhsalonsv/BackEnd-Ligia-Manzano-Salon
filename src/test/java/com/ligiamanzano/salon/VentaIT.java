@@ -528,18 +528,18 @@ class VentaIT {
         String efectivo35 = pago(efectivo, "35.00", null, null);
         cobrar("{ }")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.tipoDte").value("Elige factura (01) o crédito fiscal (03)."))
-                .andExpect(jsonPath("$.campos.lineas").value("Agrega al menos una línea."))
-                .andExpect(jsonPath("$.campos.pagos").value("Agrega al menos un pago."));
+                .andExpect(jsonPath("$.campos.tipoDte").value("Elija factura (01) o crédito fiscal (03)."))
+                .andExpect(jsonPath("$.campos.lineas").value("Agregue al menos una línea."))
+                .andExpect(jsonPath("$.campos.pagos").value("Agregue al menos un pago."));
         cobrar(venta("01", null, null, "0", null, servicio(corte, "30.00", karla), efectivo35))
                 .andExpect(jsonPath("$.campos.lineas").value("La línea 1: el precio de Corte POS " + sufijo + " es $35.00."));
         cobrar(venta("01", null, null, "0", null, servicio(keratina, "50.00", karla), efectivo35))
                 .andExpect(jsonPath("$.campos.lineas").value("La línea 1: el precio de Keratina POS " + sufijo + " es desde $60.00: no puede ser menor."));
         cobrar(venta("01", null, null, "0", null, servicio(corte, "35.00", null) + ", " + servicio(corte, "35.00", baja), efectivo35))
-                .andExpect(jsonPath("$.campos.empleado-0").value("Elige quién lo hizo o lo vendió."))
+                .andExpect(jsonPath("$.campos.empleado-0").value("Elija quién lo hizo o lo vendió."))
                 .andExpect(jsonPath("$.campos.empleado-1").value("Baja " + sufijo + " ya no trabaja en el salón."));
         cobrar(venta("01", null, null, "5.00", null, corte35, pago(efectivo, "30.00", null, null)))
-                .andExpect(jsonPath("$.campos.motivoDescuento").value("Escribe el motivo del descuento."));
+                .andExpect(jsonPath("$.campos.motivoDescuento").value("Escriba el motivo del descuento."));
         cobrar(venta("01", null, null, "100.00", "Mucho", corte35, efectivo35))
                 .andExpect(jsonPath("$.campos.descuento").value("No puede pasar de $35.00."));
         cobrar(venta("01", null, null, "0", null, producto(idProducto, 1, "12.50", null).replace("\"cantidad\": 1", "\"cantidad\": 1.5"),
@@ -549,7 +549,7 @@ class VentaIT {
         cobrar(venta("01", null, null, "0", null, corte35, pago(efectivo, "30.00", null, null)))
                 .andExpect(jsonPath("$.campos.pagos").value("Los pagos suman $30.00 y el total es $35.00."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", null, null)))
-                .andExpect(jsonPath("$.campos.pago-0").value(startsWith("Escribe la referencia")));
+                .andExpect(jsonPath("$.campos.pago-0").value(startsWith("Escriba la referencia")));
         cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", "1", "40.00")))
                 .andExpect(jsonPath("$.campos.pago-0").value("Solo el efectivo lleva monto recibido."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(efectivo, "35.00", null, "20.00")))
@@ -566,7 +566,7 @@ class VentaIT {
                 values ('Julia', :a, '7000-0001', '13', '87654321-5') returning id_cliente
                 """, "a", "POS " + sufijo);
         cobrar(venta("01", duiMalo, null, "0", null, corte35, efectivo35))
-                .andExpect(jsonPath("$.campos.cliente").value("El DUI 87654321-5 de Julia no existe: corrígelo en Clientes antes de cobrar."));
+                .andExpect(jsonPath("$.campos.cliente").value("El DUI 87654321-5 de Julia no existe: corríjalo en Clientes antes de cobrar."));
         assertEquals(0, contar("select count(*) from tb_ventas where id_caja = :c", "c", idCaja));
     }
 
@@ -762,13 +762,13 @@ class VentaIT {
         jdbc.sql("update tb_dtes set estado = 'RECHAZADO' where id_dte = :d").param("d", idDte).update();
         jdbc.sql("""
                 insert into tb_dtes_transmisiones (id_dte, intento, servicio, http_status, estado, descripcion_msg, observaciones, fh_procesamiento)
-                values (:d, 1, 'RECEPCION', 200, 'RECHAZADO', 'RECEPTOR INVALIDO', '["Revisa el correo de la clienta"]', now())
+                values (:d, 1, 'RECEPCION', 200, 'RECHAZADO', 'RECEPTOR INVALIDO', '["Revise el correo de la clienta"]', now())
                 """).param("d", idDte).update();
         detalle(idDte)
                 .andExpect(jsonPath("$.estado").value("RECHAZADO"))
                 .andExpect(jsonPath("$.anulacion.bloqueo").value("SIN_SELLO"))
                 .andExpect(jsonPath("$.rechazo.descripcionMsg").value("RECEPTOR INVALIDO"))
-                .andExpect(jsonPath("$.rechazo.observaciones[0]").value("Revisa el correo de la clienta"))
+                .andExpect(jsonPath("$.rechazo.observaciones[0]").value("Revise el correo de la clienta"))
                 .andExpect(jsonPath("$.rechazo.corregirHasta").value(notNullValue()))
                 .andExpect(jsonPath("$.json.receptor.nombre").value(startsWith("Carmen")));
     }
@@ -878,9 +878,9 @@ class VentaIT {
         sellar(idCcf);
         notaCredito(idCcf, administradora, "{ }")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.motivo").value("Escribe el motivo, de 5 a 3000 caracteres."))
-                .andExpect(jsonPath("$.campos.lineas").value("Elige al menos una línea."))
-                .andExpect(jsonPath("$.campos.reembolso").value("Elige cómo se devuelve el dinero."));
+                .andExpect(jsonPath("$.campos.motivo").value("Escriba el motivo, de 5 a 3000 caracteres."))
+                .andExpect(jsonPath("$.campos.lineas").value("Elija al menos una línea."))
+                .andExpect(jsonPath("$.campos.reembolso").value("Elija cómo se devuelve el dinero."));
         notaCredito(idCcf, administradora, nc("Malo", lineaNc(0, 1) + ", " + lineaNc(lineas.get(1), 3) + ", " + lineaNc(lineas.get(1), 1),
                         tarjeta, null))
                 .andExpect(status().isBadRequest())
@@ -888,7 +888,7 @@ class VentaIT {
                 .andExpect(jsonPath("$.campos.linea-0").value("Esa línea no es de este crédito fiscal."))
                 .andExpect(jsonPath("$.campos.linea-1").value("La cantidad de Shampoo POS " + sufijo + " va de 1 a 2."))
                 .andExpect(jsonPath("$.campos.linea-2").value("Shampoo POS " + sufijo + " ya está en otra línea."))
-                .andExpect(jsonPath("$.campos.reembolso").value("Elige una de las formas con que se pagó la venta."));
+                .andExpect(jsonPath("$.campos.reembolso").value("Elija una de las formas con que se pagó la venta."));
 
         jdbc.sql("update tb_cajas set estado = 'CERRADA', cerrada_en = now() where id_caja = :c").param("c", idCaja).update();
         notaCredito(idCcf, administradora, valida)
@@ -1051,17 +1051,17 @@ class VentaIT {
         invalidar(idDte, sesion, "{ }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.tipoAnulacion").exists())
-                .andExpect(jsonPath("$.campos.motivo").value("Escribe el motivo, de 5 a 200 caracteres."))
+                .andExpect(jsonPath("$.campos.motivo").value("Escriba el motivo, de 5 a 200 caracteres."))
                 .andExpect(jsonPath("$.campos.solicitante-nombre").exists())
-                .andExpect(jsonPath("$.campos.solicitante-tipo").value("Elige el tipo de documento."))
+                .andExpect(jsonPath("$.campos.solicitante-tipo").value("Elija el tipo de documento."))
                 .andExpect(jsonPath("$.campos.solicitante-numero").exists());
         invalidar(idDte, sesion, valida.replace("00000001-8", "000000018"))
                 .andExpect(jsonPath("$.campos.solicitante-numero").value("El DUI va así: 00000000-0."));
         invalidar(idDte, sesion, valida.replace("00000001-8", "00000001-1"))
-                .andExpect(jsonPath("$.campos.solicitante-numero").value("Ese DUI no existe: revisa el último dígito."));
+                .andExpect(jsonPath("$.campos.solicitante-numero").value("Ese DUI no existe: revise el último dígito."));
         invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(tarjeta, "35.00", "1")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.reembolso-0").value("Elige una de las formas con que se pagó la venta."))
+                .andExpect(jsonPath("$.campos.reembolso-0").value("Elija una de las formas con que se pagó la venta."))
                 .andExpect(jsonPath("$.campos.reembolsos").value(startsWith("Falta devolver $35.00 con ")));
         invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "30.00", null)))
                 .andExpect(jsonPath("$.campos.reembolso-0").value(allOf(startsWith("Con "), endsWith(" se devuelven $35.00, lo mismo que se pagó."))));
@@ -1280,7 +1280,7 @@ class VentaIT {
         reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "12345678-9", "correo": "no-es-correo"}}""")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revisa el último dígito."))
+                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revise el último dígito."))
                 .andExpect(jsonPath("$.campos.receptor-correo").value("Ese correo no es válido."));
         reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": null, "correo": null}}""")
@@ -1294,7 +1294,7 @@ class VentaIT {
         reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456789", "correo": null}}""")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revisa el último dígito."));
+                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revise el último dígito."));
         reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456784", "correo": null}}""")
                 .andExpect(status().isOk())
@@ -1392,7 +1392,7 @@ class VentaIT {
 
         correo(idDte, sesion, "{\"correo\": null}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.correo").value("Escribe el correo."));
+                .andExpect(jsonPath("$.campos.correo").value("Escriba el correo."));
         correo(idDte, sesion, "{\"correo\": \"no-es-correo\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.correo").value("Ese correo no es válido."));

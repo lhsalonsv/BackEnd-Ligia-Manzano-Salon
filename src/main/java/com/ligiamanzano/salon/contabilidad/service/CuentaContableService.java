@@ -145,7 +145,7 @@ public class CuentaContableService {
             campos.put("nivel", "Tiene que ser mayor que el nivel del padre (" + padre.getNivel() + ").");
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
     }
 

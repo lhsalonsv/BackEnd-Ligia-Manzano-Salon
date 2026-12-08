@@ -74,7 +74,7 @@ public class NegocioService {
             campos.put("nit", Documentos.NIT_INVALIDO);
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
     }
 

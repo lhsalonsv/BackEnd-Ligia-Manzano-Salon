@@ -65,7 +65,7 @@ public class CategoriaService {
         CategoriaEntity c = buscar(idCategoria);
         long productos = repo.productosQueLaUsan(idCategoria);
         if (productos > 0) {
-            throw new ConflictoException(UsoDeCatalogo.productos(productos) + ": cámbiales la categoría antes de borrarla.",
+            throw new ConflictoException(UsoDeCatalogo.productos(productos) + ": cámbieles la categoría antes de borrarla.",
                     "CATEGORIA_EN_USO", null);
         }
         repo.delete(c);

@@ -155,10 +155,10 @@ public class EmpleadoService {
         Map<String, String> campos = new LinkedHashMap<>();
         String afp = Texto.limpio(dto.afpAdministradora());
         String nup = Texto.limpio(dto.nupAfp());
-        if (afp != null && nup == null) campos.put("nupAfp", "Escribe el NUP de la AFP.");
+        if (afp != null && nup == null) campos.put("nupAfp", "Escriba el NUP de la AFP.");
         String dui = Texto.limpio(dto.dui());
         if (dui != null && !Documentos.duiValido(dui)) campos.put("dui", Documentos.DUI_INVALIDO);
-        if (afp == null && nup != null) campos.put("afpAdministradora", "Elige la AFP de ese NUP.");
+        if (afp == null && nup != null) campos.put("afpAdministradora", "Elija la AFP de ese NUP.");
 
         Set<Integer> especialidades = new HashSet<>(dto.especialidades());
         if (!especialidades.isEmpty() && especialidadRepo.countByIdEspecialidadIn(especialidades) != especialidades.size()) {
@@ -173,7 +173,7 @@ public class EmpleadoService {
         }
 
         if (!campos.isEmpty() || errorHorario != null) {
-            String mensaje = errorHorario != null ? errorHorario : "Revisa los campos marcados";
+            String mensaje = errorHorario != null ? errorHorario : "Revise los campos marcados";
             throw new OperacionInvalidaException(mensaje, "DATOS_INVALIDOS", campos);
         }
         exigirDuiLibre(dto.dui(), idActual);

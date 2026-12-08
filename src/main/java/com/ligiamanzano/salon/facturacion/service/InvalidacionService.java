@@ -90,10 +90,10 @@ public class InvalidacionService {
         Map<String, String> campos = new LinkedHashMap<>();
         Short tipo = dto == null ? null : dto.tipoAnulacion();
         boolean tipoValido = tipo != null && (tipo == CORREGIR_DATOS || tipo == DESHACER_VENTA);
-        if (!tipoValido) campos.put("tipoAnulacion", "Elige 1 (error en los datos de la clienta) o 2 (se deshizo la venta).");
+        if (!tipoValido) campos.put("tipoAnulacion", "Elija 1 (error en los datos de la clienta) o 2 (se deshizo la venta).");
         String motivo = Texto.limpio(dto == null ? null : dto.motivo());
         if (motivo == null || motivo.length() < MOTIVO_MIN || motivo.length() > MOTIVO_MAX) {
-            campos.put("motivo", "Escribe el motivo, de 5 a 200 caracteres.");
+            campos.put("motivo", "Escriba el motivo, de 5 a 200 caracteres.");
         }
         InvalidacionRequest.Solicitante solicitante = dto == null ? null : dto.solicitante();
         revisarSolicitante(solicitante, campos);
@@ -107,7 +107,7 @@ public class InvalidacionService {
             reembolsos = revisarReembolsos(d.idVenta(), dto.reembolsos(), campos);
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
 
         Emisor emisor = dtes.emisorParaFacturar();
@@ -178,11 +178,11 @@ public class InvalidacionService {
         String tipo = s == null ? null : Texto.limpio(s.tipoDocumento());
         String numero = s == null ? null : Texto.limpio(s.numDocumento());
         if (nombre == null || nombre.length() > NOMBRE_MAX) {
-            campos.put("solicitante-nombre", "Escribe el nombre de quien pide la anulación, hasta 100 caracteres.");
+            campos.put("solicitante-nombre", "Escriba el nombre de quien pide la anulación, hasta 100 caracteres.");
         }
-        if (tipo == null || !DOCUMENTOS.contains(tipo)) campos.put("solicitante-tipo", "Elige el tipo de documento.");
+        if (tipo == null || !DOCUMENTOS.contains(tipo)) campos.put("solicitante-tipo", "Elija el tipo de documento.");
         if (numero == null || numero.length() > DOCUMENTO_MAX) {
-            campos.put("solicitante-numero", "Escribe el número de documento, hasta 20 caracteres.");
+            campos.put("solicitante-numero", "Escriba el número de documento, hasta 20 caracteres.");
         } else if (DUI.equals(tipo) && !numero.matches("\\d{8}-\\d")) {
             campos.put("solicitante-numero", "El DUI va así: 00000000-0.");
         } else if (DUI.equals(tipo) && !Documentos.duiValido(numero)) {
@@ -222,7 +222,7 @@ public class InvalidacionService {
             PagoForma f = r == null || r.idFormaPago() == null ? null
                     : formas.stream().filter(p -> p.idFormaPago() == r.idFormaPago()).findFirst().orElse(null);
             if (f == null) {
-                campos.put(clave, "Elige una de las formas con que se pagó la venta.");
+                campos.put(clave, "Elija una de las formas con que se pagó la venta.");
                 continue;
             }
             String forma = f.nombre().toLowerCase(Locale.ROOT);
@@ -236,7 +236,7 @@ public class InvalidacionService {
                 campos.put(clave, "Con " + forma + " se devuelven $" + disponible.toPlainString()
                         + (f.devuelto().signum() > 0 ? ", lo que queda por devolver." : ", lo mismo que se pagó."));
             } else if (f.pideReferencia() && referencia == null) {
-                campos.put(clave, "Escribe la referencia de la devolución con " + forma + ".");
+                campos.put(clave, "Escriba la referencia de la devolución con " + forma + ".");
             } else if (referencia != null && referencia.length() > REFERENCIA_MAX) {
                 campos.put(clave, "La referencia admite hasta 40 caracteres.");
             } else {

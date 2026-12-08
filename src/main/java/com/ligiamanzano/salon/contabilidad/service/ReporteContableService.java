@@ -34,7 +34,7 @@ public class ReporteContableService {
         if (mes < 1 || mes > 12) campos.put("mes", "El mes va de 1 a 12.");
         if (nivelElegido < 0 || nivelElegido > NIVEL_MAXIMO) campos.put("nivel", "El nivel va de 0 a 6.");
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         return new SaldosDTO(emisor.encabezado(), repo.saldos(anio, mes, nivelElegido));
     }

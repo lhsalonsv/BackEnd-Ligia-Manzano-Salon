@@ -163,7 +163,7 @@ class ConfiguracionIT {
         enviar(put("/api/configuracion/negocio"), negocio("Z9999", idDistrito, "0614-123456-789-0", "X001"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.nit").exists())
-                .andExpect(jsonPath("$.campos.codEstable").value("Usa una letra M, B, S o P y 3 dígitos (M001)"));
+                .andExpect(jsonPath("$.campos.codEstable").value("Use una letra M, B, S o P y 3 dígitos (M001)"));
 
         enviar(put("/api/configuracion/negocio"), negocio("Z9999", idDistrito, "06141234567890", "M001"))
                 .andDo(print())
@@ -233,7 +233,7 @@ class ConfiguracionIT {
         assertEquals(1, bitacora("REGLAS"));
 
         enviar(put("/api/configuracion/reglas"), reglas(horarios(actual), "12.50", formas)).andExpect(status().isOk());
-        assertEquals(1, bitacora("REGLAS"), "Sin cambios no se escribe otra entrada en la bitácora");
+        assertEquals(1, bitacora("REGLAS"), "Sin cambios no se escriba otra entrada en la bitácora");
 
         enviar(put("/api/configuracion/reglas"), reglas(horarios(actual), "10", "[{ \"idFormaPago\": 1, \"activo\": false }]"))
                 .andExpect(status().isBadRequest())
@@ -263,7 +263,7 @@ class ConfiguracionIT {
         repetido.add(actual.get(0));
         enviar(put("/api/configuracion/reglas"), reglas(horarios(repetido), "10", formas))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.horarios").value("Manda los 7 días de la semana, una vez cada uno."));
+                .andExpect(jsonPath("$.campos.horarios").value("Mande los 7 días de la semana, una vez cada uno."));
     }
 
     @Test

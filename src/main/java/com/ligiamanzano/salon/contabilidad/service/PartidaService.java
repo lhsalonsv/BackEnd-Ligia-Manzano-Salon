@@ -132,7 +132,7 @@ public class PartidaService {
 
     private void validar(PartidaRequest dto) {
         Map<String, String> campos = new LinkedHashMap<>();
-        if (!tipos.existeActivo(dto.codigoTipo())) campos.put("codigoTipo", "Elige un tipo de partida activo.");
+        if (!tipos.existeActivo(dto.codigoTipo())) campos.put("codigoTipo", "Elija un tipo de partida activo.");
         List<LineaPartidaRequest> lineas = dto.lineas() == null ? List.of() : dto.lineas();
         for (int i = 0; i < lineas.size(); i++) {
             String problema = revisarLinea(lineas.get(i));
@@ -142,12 +142,12 @@ public class PartidaService {
             }
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
     }
 
     private String revisarLinea(LineaPartidaRequest l) {
-        if (!cuentas.existe(Texto.limpio(l.codigoCuenta()))) return "elige una cuenta del plan.";
+        if (!cuentas.existe(Texto.limpio(l.codigoCuenta()))) return "elija una cuenta del plan.";
         BigDecimal debe = l.debe() == null ? BigDecimal.ZERO : l.debe();
         BigDecimal haber = l.haber() == null ? BigDecimal.ZERO : l.haber();
         boolean vaAlDebe = debe.signum() > 0;

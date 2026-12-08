@@ -118,12 +118,12 @@ public class AuthService {
 
         if (!encoder.matches(req.contrasenaActual(), u.getContrasenaHash())) {
             // 400 y no 401: un 401 haría que el frontend cierre la sesión
-            throw new OperacionInvalidaException("Revisa los datos marcados.", "CONTRASENA_ACTUAL_INCORRECTA",
+            throw new OperacionInvalidaException("Revise los datos marcados.", "CONTRASENA_ACTUAL_INCORRECTA",
                     Map.of("contrasenaActual", "La contraseña actual no es correcta."));
         }
         politica.validar(req.contrasenaNueva(), u.getNombreUsuario());
         if (encoder.matches(req.contrasenaNueva(), u.getContrasenaHash())) {
-            throw new OperacionInvalidaException("Revisa los datos marcados.", "CONTRASENA_REPETIDA",
+            throw new OperacionInvalidaException("Revise los datos marcados.", "CONTRASENA_REPETIDA",
                     Map.of("contrasenaNueva", "Tiene que ser distinta de la actual."));
         }
 

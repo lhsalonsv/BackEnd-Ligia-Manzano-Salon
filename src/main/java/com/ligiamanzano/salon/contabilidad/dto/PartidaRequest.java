@@ -8,8 +8,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record PartidaRequest(
-        @NotNull(message = "Elige la fecha de la partida") LocalDate fecha,
-        @NotBlank(message = "Elige un tipo de partida activo") String codigoTipo,
-        @NotBlank(message = "Escribe el concepto de la partida") @Size(max = 300, message = "El concepto llega a 300 caracteres") String concepto,
+        @NotNull(message = "Elija la fecha de la partida") LocalDate fecha,
+        @NotBlank(message = "Elija un tipo de partida activo") String codigoTipo,
+        @NotBlank(message = "Escriba el concepto de la partida") @Size(max = 300, message = "El concepto llega a 300 caracteres") String concepto,
         List<LineaPartidaRequest> lineas
 ) {}

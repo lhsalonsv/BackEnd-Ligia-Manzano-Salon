@@ -163,10 +163,10 @@ class ContabilidadParametrosIT {
         enviar(put("/api/contabilidad/configuracion"), config.replace("\"9101\"", "\"91\"").replace("\"COM\"", "\"XXX\""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.ctaClientes").value("La cuenta 91 no acepta movimiento."))
-                .andExpect(jsonPath("$.campos.tipoPartidaCompras").value("Elige un tipo de partida activo."));
+                .andExpect(jsonPath("$.campos.tipoPartidaCompras").value("Elija un tipo de partida activo."));
         enviar(put("/api/contabilidad/configuracion"), config.replace("\"RESUMEN\"", "\"OTRO\""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.modoVentas").value("Elige Detalle o Resumen"));
+                .andExpect(jsonPath("$.campos.modoVentas").value("Elija Detalle o Resumen"));
         leer("/api/contabilidad/configuracion").andExpect(jsonPath("$.ctaClientes").value("9101"));
         enviar(put("/api/contabilidad/cuentas/9101"), "{ \"nombre\": \"Detalle uno\", \"aceptaMovimiento\": true, \"activa\": false }")
                 .andExpect(status().isConflict())

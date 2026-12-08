@@ -156,7 +156,7 @@ class TarjetasEImpuestosIT {
 
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, null, codigo, "2099-01-15", "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.numeroDocumento").value("Escribe el número del documento"))
+                .andExpect(jsonPath("$.campos.numeroDocumento").value("Escriba el número del documento"))
                 .andExpect(jsonPath("$.campos.fecha").value("No puede ser una fecha futura"));
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-15", "842.50", "14.91", "13.56", "814.03", "1101"))
                 .andExpect(status().isBadRequest())
@@ -310,7 +310,7 @@ class TarjetasEImpuestosIT {
 
         leer("/api/libros-iva/2026-13/resumen-f07")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.periodo").value("Escribe el mes como AAAA-MM (por ejemplo 2026-11)."));
+                .andExpect(jsonPath("$.campos.periodo").value("Escriba el mes como AAAA-MM (por ejemplo 2026-11)."));
     }
 
     @Test

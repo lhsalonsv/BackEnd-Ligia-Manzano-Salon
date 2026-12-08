@@ -46,7 +46,7 @@ public class DisponibilidadService {
     public List<Tramo> revisar(CitaRequest dto, Integer idCitaPropia) {
         Map<String, String> campos = new LinkedHashMap<>();
         if (dto.idCliente() == null) {
-            campos.put("cliente", "Elige la clienta.");
+            campos.put("cliente", "Elija la clienta.");
         } else {
             repo.cliente(dto.idCliente()).ifPresentOrElse(
                     c -> { if (!c.activo()) campos.put("cliente", "Esa clienta está inactiva."); },
@@ -55,7 +55,7 @@ public class DisponibilidadService {
         String notas = Texto.limpio(dto.notas());
         if (notas != null && notas.length() > NOTAS_MAX) campos.put("notas", "Hasta 300 caracteres.");
         List<ServicioCitaRequest> servicios = dto.servicios() == null ? List.of() : dto.servicios();
-        if (servicios.isEmpty()) campos.put("servicios", "Agrega al menos un servicio.");
+        if (servicios.isEmpty()) campos.put("servicios", "Agregue al menos un servicio.");
 
         List<HorarioSalonDTO> horario = configuracion.listarHorarioSalon();
         LocalDate diaDeLaCita = null;
@@ -64,11 +64,11 @@ public class DisponibilidadService {
             ServicioCitaRequest s = servicios.get(i);
             Optional<Servicio> servicio = s.idServicio() == null ? Optional.empty() : repo.servicio(s.idServicio());
             if (servicio.isEmpty() || !servicio.get().activo()) {
-                campos.put("servicio-" + i, s.idServicio() == null ? "Elige el servicio."
+                campos.put("servicio-" + i, s.idServicio() == null ? "Elija el servicio."
                         : servicio.isEmpty() ? "Ese servicio no existe." : "Ese servicio está inactivo.");
             }
             if (s.inicio() == null || s.fin() == null) {
-                campos.put("inicio-" + i, "Escribe la hora de inicio y de fin.");
+                campos.put("inicio-" + i, "Escriba la hora de inicio y de fin.");
                 continue;
             }
             OffsetDateTime inicio = Fechas.local(s.inicio());
@@ -104,7 +104,7 @@ public class DisponibilidadService {
             tramos.add(new Tramo(s.idServicio() == null ? 0 : s.idServicio(), s.idEmpleado(), empleada, inicio.toInstant(), fin.toInstant()));
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         revisarChoques(tramos, idCitaPropia);
         return tramos;
