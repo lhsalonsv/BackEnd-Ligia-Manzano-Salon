@@ -1248,6 +1248,59 @@ class VentaIT {
                 .andExpect(status().isForbidden());
     }
 
+    ResultActions reenviar(int idDte, Authentication quien, String json) throws Exception {
+        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/reenviar").with(authentication(quien))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+        em.clear();
+        return r;
+    }
+
+    @Test
+    void unRechazadoSeCorrigeYSeReenviaConElMismoCodigo() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        String sello = "2026REENVIADO" + "0".repeat(27);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("DOCUMENTO NO CUMPLE CON NORMATIVA", "Campo #/receptor/numDocumento")))
+                .thenReturn(Optional.of(procesado(sello)));
+        String r = cobrar(ventaSencilla()).andExpect(jsonPath("$.dte.estado").value("RECHAZADO")).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        String codigo = JsonPath.read(r, "$.dte.codigoGeneracion");
+
+        reenviar(idDte, sesion, """
+                {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "12345678-9", "correo": "no-es-correo"}}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revisa el último dígito."))
+                .andExpect(jsonPath("$.campos.receptor-correo").value("Ese correo no es válido."));
+        reenviar(idDte, sesion, """
+                {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": null, "correo": null}}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.receptor-numero").exists());
+        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
+        reenviar(idDte, contador, "{}").andExpect(status().isForbidden());
+
+        reenviar(idDte, sesion, """
+                {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "12345678-4", "correo": "ana@ejemplo.com"}}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PROCESADO"));
+        ArgumentCaptor<String> enviado = ArgumentCaptor.forClass(String.class);
+        verify(hacienda, times(2)).recibirDte(anyString(), eq("01"), anyInt(), eq(codigo), enviado.capture());
+        String json = enviado.getAllValues().get(1);
+        assertEquals("", EsquemasDte.errores(json));
+        assertEquals("12345678-4", JsonPath.read(json, "$.receptor.numDocumento"));
+        assertEquals("Ana Prueba", JsonPath.read(json, "$.receptor.nombre"));
+        Map<String, Object> d = estadoDte(idDte);
+        assertEquals("PROCESADO", d.get("estado"));
+        assertEquals(sello, String.valueOf(d.get("sello_recibido")).trim());
+        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_num_documento = '12345678-4'", "d", idDte));
+        assertEquals(1L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'REENVIAR' and entidad_id = :n",
+                "n", JsonPath.read(r, "$.dte.numeroControl")));
+        reenviar(idDte, sesion, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+    }
+
     @Test
     void sinCredencialesNoSeTransmite() throws Exception {
         when(hacienda.conectado()).thenReturn(false);

@@ -4,9 +4,11 @@ import com.ligiamanzano.salon.facturacion.dto.DteDetalleDTO;
 import com.ligiamanzano.salon.facturacion.dto.DtesDTO;
 import com.ligiamanzano.salon.facturacion.dto.InvalidacionRequest;
 import com.ligiamanzano.salon.facturacion.dto.NotaCreditoRequest;
+import com.ligiamanzano.salon.facturacion.dto.ReenvioRequest;
 import com.ligiamanzano.salon.facturacion.service.DteConsultaService;
 import com.ligiamanzano.salon.facturacion.service.InvalidacionService;
 import com.ligiamanzano.salon.facturacion.service.NotaCreditoService;
+import com.ligiamanzano.salon.facturacion.service.ReenvioService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Permisos;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,7 @@ public class DteController {
     private final NotaCreditoService notasCredito;
     private final InvalidacionService invalidaciones;
     private final TransmisionService transmision;
+    private final ReenvioService reenvios;
 
     @GetMapping
     public DtesDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -58,5 +61,12 @@ public class DteController {
         DteDetalleDTO nc = notasCredito.emitir(id, dto);
         DteDetalleDTO respuesta = transmision.transmitir(nc.idDte()).isPresent() ? service.obtener(nc.idDte()) : nc;
         return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
+    }
+
+    @PostMapping("/{id}/reenviar")
+    @PreAuthorize(Permisos.CAJA)
+    public DteDetalleDTO reenviar(@PathVariable int id, @RequestBody(required = false) ReenvioRequest dto) {
+        transmision.transmitir(reenvios.corregir(id, dto));
+        return service.obtener(id);
     }
 }

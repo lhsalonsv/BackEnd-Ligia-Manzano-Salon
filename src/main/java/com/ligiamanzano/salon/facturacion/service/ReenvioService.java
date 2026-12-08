@@ -1,0 +1,122 @@
+package com.ligiamanzano.salon.facturacion.service;
+
+import com.ligiamanzano.salon.bitacora.service.BitacoraService;
+import com.ligiamanzano.salon.common.exception.ConflictoException;
+import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
+import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.util.Documentos;
+import com.ligiamanzano.salon.common.util.Texto;
+import com.ligiamanzano.salon.facturacion.dto.DteDetalleDTO;
+import com.ligiamanzano.salon.facturacion.dto.ReenvioRequest;
+import com.ligiamanzano.salon.facturacion.repository.DteConsultaRepository;
+import com.ligiamanzano.salon.facturacion.repository.ReenvioRepository;
+import com.ligiamanzano.salon.facturacion.repository.ReenvioRepository.ParaReenviar;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+@Service
+@RequiredArgsConstructor
+public class ReenvioService {
+
+    private static final String FACTURA = "01";
+    private static final String DUI = "13";
+    private static final String NIT = "36";
+    private static final Set<String> TIPOS_FACTURA = Set.of(NIT, DUI, "02", "03", "37");
+    private static final Pattern CORREO = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern NIT_DIGITOS = Pattern.compile("^(\\d{9}|\\d{14})$");
+
+    private final ReenvioRepository repo;
+    private final DteConsultaRepository consultas;
+    private final BitacoraService bitacora;
+    private final JsonMapper json;
+
+    @Transactional
+    public int corregir(int idDte, ReenvioRequest dto) {
+        ParaReenviar d = repo.bloquear(idDte).orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el documento."));
+        if (!"RECHAZADO".equals(d.estado())) {
+            throw new ConflictoException("Solo se reenvía un documento rechazado por Hacienda.", "ESTADO_INVALIDO", null);
+        }
+        consultas.rechazo(idDte).map(DteDetalleDTO.Rechazo::corregirHasta)
+                .filter(hasta -> hasta != null && hasta.isBefore(OffsetDateTime.now()))
+                .ifPresent(hasta -> {
+                    throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlalo y emite uno nuevo.", "ESTADO_INVALIDO", null);
+                });
+        ReenvioRequest.Receptor r = dto == null ? null : dto.receptor();
+        if (r == null) {
+            repo.volverAPendiente(idDte);
+        } else {
+            boolean factura = FACTURA.equals(d.tipoDte());
+            String nombre = Texto.limpio(r.nombre());
+            String tipo = Texto.limpio(r.tipoDocumento());
+            String numero = Texto.limpio(r.numDocumento());
+            String correo = Texto.limpio(r.correo());
+            validar(factura, nombre, tipo, numero, correo);
+            JsonNode raiz = json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(d.json());
+            ObjectNode receptor = raiz.get("receptor") instanceof ObjectNode o ? o : nuevoReceptor((ObjectNode) raiz);
+            receptor.put("nombre", nombre);
+            receptor.put("correo", correo);
+            if (factura) {
+                receptor.put("tipoDocumento", tipo);
+                receptor.put("numDocumento", numero);
+            } else {
+                receptor.put("nit", numero);
+            }
+            repo.corregir(idDte, json.writeValueAsString(raiz), factura ? tipo : null, numero, nombre, correo);
+        }
+        bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
+                "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());
+        return idDte;
+    }
+
+    private void validar(boolean factura, String nombre, String tipo, String numero, String correo) {
+        Map<String, String> campos = new LinkedHashMap<>();
+        if (nombre == null && !factura) campos.put("receptor-nombre", "Escribe el nombre o la razón social.");
+        else if (nombre != null && nombre.length() > 250) campos.put("receptor-nombre", "Máximo 250 caracteres.");
+        if (factura) {
+            if ((tipo == null) != (numero == null)) {
+                campos.put(tipo == null ? "receptor-tipo" : "receptor-numero", "El tipo y el número de documento van juntos.");
+            } else if (tipo != null && !TIPOS_FACTURA.contains(tipo)) {
+                campos.put("receptor-tipo", "Ese tipo de documento no existe.");
+            }
+        } else if (!NIT.equals(tipo)) {
+            campos.put("receptor-tipo", "El crédito fiscal y la nota de crédito van con el NIT.");
+        }
+        if (!campos.containsKey("receptor-tipo") && numero != null) {
+            if (DUI.equals(tipo) && !Documentos.duiValido(numero)) {
+                campos.put("receptor-numero", numero.matches("^\\d{8}-\\d$") ? Documentos.DUI_INVALIDO : "DUI con formato 00000000-0");
+            } else if (NIT.equals(tipo) && !NIT_DIGITOS.matcher(numero).matches()) {
+                campos.put("receptor-numero", "El NIT va sin guiones, con 14 o 9 dígitos.");
+            } else if (NIT.equals(tipo) && !Documentos.nitHomologadoValido(numero)) {
+                campos.put("receptor-numero", Documentos.NIT_INVALIDO);
+            } else if (numero.length() > 25) {
+                campos.put("receptor-numero", "Máximo 25 caracteres.");
+            }
+        } else if (!factura && numero == null && !campos.containsKey("receptor-tipo")) {
+            campos.put("receptor-numero", "Escribe el NIT.");
+        }
+        if (correo != null && (correo.length() > 100 || !CORREO.matcher(correo).matches())) {
+            campos.put("receptor-correo", "Ese correo no es válido.");
+        }
+        if (!campos.isEmpty()) throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+    }
+
+    private static ObjectNode nuevoReceptor(ObjectNode raiz) {
+        ObjectNode r = raiz.putObject("receptor");
+        for (String campo : new String[]{"tipoDocumento", "numDocumento", "nrc", "nombre", "codActividad", "descActividad", "direccion",
+                "telefono", "correo"}) {
+            r.putNull(campo);
+        }
+        return r;
+    }
+}
