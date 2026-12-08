@@ -93,8 +93,8 @@ public class ReenvioService {
             campos.put("receptor-tipo", "El crédito fiscal y la nota de crédito van con el NIT.");
         }
         if (!campos.containsKey("receptor-tipo") && numero != null) {
-            if (DUI.equals(tipo) && !Documentos.duiValido(numero)) {
-                campos.put("receptor-numero", numero.matches("^\\d{8}-\\d$") ? Documentos.DUI_INVALIDO : "DUI con formato 00000000-0");
+            if (DUI.equals(tipo) && !duiConOSinGuion(numero)) {
+                campos.put("receptor-numero", numero.matches("^\\d{8}-?\\d$") ? Documentos.DUI_INVALIDO : "DUI con formato 00000000-0 o 000000000");
             } else if (NIT.equals(tipo) && !NIT_DIGITOS.matcher(numero).matches()) {
                 campos.put("receptor-numero", "El NIT va sin guiones, con 14 o 9 dígitos.");
             } else if (NIT.equals(tipo) && !Documentos.nitHomologadoValido(numero)) {
@@ -109,6 +109,12 @@ public class ReenvioService {
             campos.put("receptor-correo", "Ese correo no es válido.");
         }
         if (!campos.isEmpty()) throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+    }
+
+    private static boolean duiConOSinGuion(String numero) {
+        return numero.matches("^\\d{9}$")
+                ? Documentos.duiValido(numero.substring(0, 8) + "-" + numero.charAt(8))
+                : Documentos.duiValido(numero);
     }
 
     private static ObjectNode nuevoReceptor(ObjectNode raiz) {

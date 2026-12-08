@@ -1261,6 +1261,7 @@ class VentaIT {
         String sello = "2026REENVIADO" + "0".repeat(27);
         when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
                 .thenReturn(Optional.of(rechazado("DOCUMENTO NO CUMPLE CON NORMATIVA", "Campo #/receptor/numDocumento")))
+                .thenReturn(Optional.of(rechazado("DOCUMENTO NO CUMPLE CON NORMATIVA", "Campo #/receptor/numDocumento")))
                 .thenReturn(Optional.of(procesado(sello)));
         String r = cobrar(ventaSencilla()).andExpect(jsonPath("$.dte.estado").value("RECHAZADO")).andReturn().getResponse().getContentAsString();
         int idDte = JsonPath.read(r, "$.dte.idDte");
@@ -1281,12 +1282,21 @@ class VentaIT {
         reenviar(idDte, contador, "{}").andExpect(status().isForbidden());
 
         reenviar(idDte, sesion, """
+                {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456789", "correo": null}}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.receptor-numero").value("Ese DUI no existe: revisa el último dígito."));
+        reenviar(idDte, sesion, """
+                {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456784", "correo": null}}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADO"));
+        reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "12345678-4", "correo": "ana@ejemplo.com"}}""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("PROCESADO"));
         ArgumentCaptor<String> enviado = ArgumentCaptor.forClass(String.class);
-        verify(hacienda, times(2)).recibirDte(anyString(), eq("01"), anyInt(), eq(codigo), enviado.capture());
-        String json = enviado.getAllValues().get(1);
+        verify(hacienda, times(3)).recibirDte(anyString(), eq("01"), anyInt(), eq(codigo), enviado.capture());
+        assertEquals("123456784", JsonPath.read(enviado.getAllValues().get(1), "$.receptor.numDocumento"));
+        String json = enviado.getAllValues().get(2);
         assertEquals("", EsquemasDte.errores(json));
         assertEquals("12345678-4", JsonPath.read(json, "$.receptor.numDocumento"));
         assertEquals("Ana Prueba", JsonPath.read(json, "$.receptor.nombre"));
@@ -1294,7 +1304,7 @@ class VentaIT {
         assertEquals("PROCESADO", d.get("estado"));
         assertEquals(sello, String.valueOf(d.get("sello_recibido")).trim());
         assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_num_documento = '12345678-4'", "d", idDte));
-        assertEquals(1L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'REENVIAR' and entidad_id = :n",
+        assertEquals(2L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'REENVIAR' and entidad_id = :n",
                 "n", JsonPath.read(r, "$.dte.numeroControl")));
         reenviar(idDte, sesion, "{\"receptor\": null}")
                 .andExpect(status().isConflict())
