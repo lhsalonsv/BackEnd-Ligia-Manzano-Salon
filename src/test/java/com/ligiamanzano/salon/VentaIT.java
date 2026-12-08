@@ -1066,7 +1066,7 @@ class VentaIT {
         invalidar(idDte, sesion, invalidacion(2, "Cobro duplicado de prueba.", null, reembolso(efectivo, "30.00", null)))
                 .andExpect(jsonPath("$.campos.reembolso-0").value(allOf(startsWith("Con "), endsWith(" se devuelven $35.00, lo mismo que se pagó."))));
         invalidar(idDte, sesion, invalidacion(1, "Cobro duplicado de prueba.", null, ""))
-                .andExpect(jsonPath("$.campos.cliente").value("El reemplazo tiene que ser otra clienta."));
+                .andExpect(jsonPath("$.campos.cliente").value("Elija la clienta correcta."));
 
         jdbc.sql("update tb_emisores set cod_estable_mh = null where activo").update();
         invalidar(idDte, sesion, valida)
@@ -1320,6 +1320,40 @@ class VentaIT {
         reenviar(idDte, sesion, "{\"receptor\": null}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+    }
+
+    @Test
+    void unCreditoFiscalRechazadoSeReenviaConLaFichaCorregida() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("[receptor.nit] VALOR NO VALIDO", "Campo #/receptor/nit")))
+                .thenReturn(Optional.of(procesado("2026CCFREENVIADO" + "0".repeat(24))));
+        String r = cobrar(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(jsonPath("$.dte.estado").value("RECHAZADO")).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+
+        jdbc.sql("update tb_clientes set nit = '06149876543210', nrc = '765432', razon_social = null where id_cliente = :c")
+                .param("c", conNit).update();
+        reenviar(idDte, sesion, "{\"receptor\": null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.cliente").value("Empresa no tiene razón social: complételos en Clientes."));
+        jdbc.sql("update tb_clientes set razon_social = 'Empresa Corregida, S.A.' where id_cliente = :c").param("c", conNit).update();
+        reenviar(idDte, sesion, "{\"receptor\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PROCESADO"));
+
+        ArgumentCaptor<String> enviado = ArgumentCaptor.forClass(String.class);
+        verify(hacienda, times(2)).recibirDte(anyString(), eq("03"), anyInt(), anyString(), enviado.capture());
+        String json = enviado.getAllValues().get(1);
+        assertEquals("", EsquemasDte.errores(json));
+        assertEquals("06149876543210", JsonPath.read(json, "$.receptor.nit"));
+        assertEquals("765432", JsonPath.read(json, "$.receptor.nrc"));
+        assertEquals("Empresa Corregida, S.A.", JsonPath.read(json, "$.receptor.nombre"));
+        assertEquals(1L, contar("""
+                select count(*) from tb_dtes
+                 where id_dte = :d and receptor_num_documento = '06149876543210' and receptor_nrc = '765432'
+                   and receptor_nombre = 'Empresa Corregida, S.A.'
+                """, "d", idDte));
     }
 
     @Test

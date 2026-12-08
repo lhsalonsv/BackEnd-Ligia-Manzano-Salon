@@ -76,7 +76,9 @@ public class DisponibilidadService {
             LocalDate dia = inicio.toLocalDate();
             if (diaDeLaCita == null) diaDeLaCita = dia;
             long minutos = Duration.between(inicio, fin).toMinutes();
-            String problemaHora = problemaDeHorario(inicio, fin, diaDeLaCita, horario);
+            String problemaHora = dia.isBefore(Fechas.hoy())
+                    ? "La cita no puede quedar en un día que ya pasó."
+                    : problemaDeHorario(inicio, fin, diaDeLaCita, horario);
             if (problemaHora != null) {
                 campos.put("inicio-" + i, problemaHora);
             } else if (minutos < MINUTOS_MIN || minutos > MINUTOS_MAX) {

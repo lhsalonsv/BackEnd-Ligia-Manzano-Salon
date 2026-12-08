@@ -10,6 +10,6 @@ public record AjusteRequest(
         @Min(value = 0, message = "No puede ser negativa")
         Integer cantidad,
         @NotBlank(message = "Escribe el motivo")
-        @Size(max = 150)
+        @Size(max = 150, message = "Hasta 150 caracteres")
         String motivo
 ) {}
