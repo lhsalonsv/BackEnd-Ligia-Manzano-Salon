@@ -20,12 +20,4 @@ public final class Documentos {
     public static boolean nitHomologadoValido(String nit) {
         return nit == null || nit.length() != 9 || duiValido(nit.substring(0, 8) + "-" + nit.charAt(8));
     }
-
-    public static String tipoParaHacienda(String tipo) {
-        return TIPO_DUI.equals(tipo) ? TIPO_NIT : tipo;
-    }
-
-    public static String numeroParaHacienda(String tipo, String numero) {
-        return TIPO_DUI.equals(tipo) && numero != null ? numero.replace("-", "") : numero;
-    }
 }

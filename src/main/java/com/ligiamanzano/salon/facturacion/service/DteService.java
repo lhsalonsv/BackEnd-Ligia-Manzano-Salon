@@ -1,7 +1,6 @@
 package com.ligiamanzano.salon.facturacion.service;
 
 import com.ligiamanzano.salon.common.exception.ConflictoException;
-import com.ligiamanzano.salon.common.util.Documentos;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.configuracion.service.ParametroService;
 import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository;
@@ -58,6 +57,7 @@ public class DteService {
     private final CorrelativoService correlativos;
     private final ParametroService parametros;
     private final JsonMapper json;
+    private final DocumentoReceptor documentos;
 
     public Emisor emisorParaFacturar() {
         return repo.emisor().orElseThrow(() -> new ConflictoException(
@@ -122,9 +122,9 @@ public class DteService {
         boolean factura = FACTURA.equals(tipoDte);
         return repo.insertar(new NuevoDte(idVenta, null, emisor.idEmisor(), idCliente, UsuarioActual.id(), tipoDte,
                 factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL, emisor.ambiente(), codigo, numeroControl, fecEmi, horEmi,
-                receptor == null || !factura || receptor.numDocumento() == null ? null : Documentos.tipoParaHacienda(receptor.tipoDocumento()),
+                receptor == null || !factura || receptor.numDocumento() == null ? null : documentos.tipo(receptor.tipoDocumento()),
                 receptor == null ? null : factura
-                        ? (receptor.tipoDocumento() == null ? null : Documentos.numeroParaHacienda(receptor.tipoDocumento(), receptor.numDocumento()))
+                        ? (receptor.tipoDocumento() == null ? null : documentos.numero(receptor.tipoDocumento(), receptor.numDocumento()))
                         : receptor.nit(),
                 receptor == null || factura ? null : receptor.nrc(),
                 receptor == null ? null : factura ? receptor.nombre() : nombreFiscal(receptor),
@@ -289,11 +289,11 @@ public class DteService {
         return m;
     }
 
-    private static Map<String, Object> receptorFactura(Receptor r) {
+    private Map<String, Object> receptorFactura(Receptor r) {
         Map<String, Object> m = new LinkedHashMap<>();
         boolean conDocumento = r.tipoDocumento() != null && r.numDocumento() != null;
-        m.put("tipoDocumento", conDocumento ? Documentos.tipoParaHacienda(r.tipoDocumento()) : null);
-        m.put("numDocumento", conDocumento ? Documentos.numeroParaHacienda(r.tipoDocumento(), r.numDocumento()) : null);
+        m.put("tipoDocumento", conDocumento ? documentos.tipo(r.tipoDocumento()) : null);
+        m.put("numDocumento", conDocumento ? documentos.numero(r.tipoDocumento(), r.numDocumento()) : null);
         m.put("nrc", null);
         m.put("nombre", r.nombre());
         m.put("codActividad", null);

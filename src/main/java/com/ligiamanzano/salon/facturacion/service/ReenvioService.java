@@ -40,6 +40,7 @@ public class ReenvioService {
     private final DteConsultaRepository consultas;
     private final BitacoraService bitacora;
     private final JsonMapper json;
+    private final DocumentoReceptor documentos;
 
     @Transactional
     public int corregir(int idDte, ReenvioRequest dto) {
@@ -66,8 +67,8 @@ public class ReenvioService {
             ObjectNode receptor = raiz.get("receptor") instanceof ObjectNode o ? o : nuevoReceptor((ObjectNode) raiz);
             receptor.put("nombre", nombre);
             receptor.put("correo", correo);
-            String tipoEnviado = factura ? Documentos.tipoParaHacienda(tipo) : null;
-            String numeroEnviado = factura ? Documentos.numeroParaHacienda(tipo, numero) : numero;
+            String tipoEnviado = factura ? documentos.tipo(tipo) : null;
+            String numeroEnviado = factura ? documentos.numero(tipo, numero) : numero;
             if (factura) {
                 receptor.put("tipoDocumento", tipoEnviado);
                 receptor.put("numDocumento", numeroEnviado);
