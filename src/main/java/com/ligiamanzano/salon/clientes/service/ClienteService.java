@@ -101,7 +101,7 @@ public class ClienteService {
         }
         validarCreditoFiscal(dto, campos);
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         if (numDocumento != null) {
             exigirDocumentoLibre(numDocumento, idActual);
@@ -112,7 +112,7 @@ public class ClienteService {
         Short dia = dto.diaCumple();
         Short mes = dto.mesCumple();
         if ((dia == null) != (mes == null)) {
-            campos.put("diaCumple", "Elige el día y el mes, o deja los dos vacíos.");
+            campos.put("diaCumple", "Elija el día y el mes, o deja los dos vacíos.");
         } else if (dia != null && dia > YearMonth.of(ANIO_BISIESTO, mes).lengthOfMonth()) {
             campos.put("diaCumple", "Ese día no existe en ese mes.");
         }

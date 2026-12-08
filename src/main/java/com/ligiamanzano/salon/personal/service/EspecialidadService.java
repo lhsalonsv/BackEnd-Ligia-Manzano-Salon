@@ -91,7 +91,7 @@ public class EspecialidadService {
         }
         if (!usos.isEmpty()) {
             throw new ConflictoException((quienes == 1 ? "La usa " : "La usan ") + Texto.enumerar(usos)
-                    + ": cámbiales la especialidad antes de borrarla.", "ESPECIALIDAD_EN_USO", null);
+                    + ": cámbieles la especialidad antes de borrarla.", "ESPECIALIDAD_EN_USO", null);
         }
         repo.delete(e);
         repo.flush();

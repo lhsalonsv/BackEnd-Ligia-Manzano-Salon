@@ -105,6 +105,6 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/api/prueba/falla"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.codigo").value("ERROR_INTERNO"))
-                .andExpect(jsonPath("$.mensaje").value("Ocurrió un error. Intenta de nuevo."));
+                .andExpect(jsonPath("$.mensaje").value("Ocurrió un error. Intente de nuevo."));
     }
 }

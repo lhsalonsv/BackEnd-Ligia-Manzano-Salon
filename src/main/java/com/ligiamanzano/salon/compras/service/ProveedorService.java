@@ -98,7 +98,7 @@ public class ProveedorService {
 
     private void validar(ProveedorRequest dto, Integer idActual) {
         if (!Documentos.nitHomologadoValido(dto.nit().trim())) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("nit", Documentos.NIT_INVALIDO));
         }
         repo.findFirstByNit(dto.nit().trim())

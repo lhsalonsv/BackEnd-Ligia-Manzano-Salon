@@ -96,7 +96,7 @@ public class ServicioService {
 
     private void validar(ServicioRequest dto, Integer idActual) {
         if (!especialidades.existe(dto.idEspecialidad())) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("idEspecialidad", "Esa especialidad no existe."));
         }
         repo.findFirstByNombreServicioIgnoreCase(Texto.limpio(dto.nombreServicio()))

@@ -70,7 +70,7 @@ public class TipoPartidaService {
             campos.put("predeterminado", "Debe haber un tipo predeterminado: marque otro como predeterminado.");
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
     }
 

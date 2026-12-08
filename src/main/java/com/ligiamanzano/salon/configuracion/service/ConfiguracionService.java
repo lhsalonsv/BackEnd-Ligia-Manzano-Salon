@@ -37,7 +37,7 @@ public class ConfiguracionService {
 
     public static final String ENTIDAD_REGLAS = "REGLAS";
     private static final String[] DIAS = {"", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
-    private static final String REVISA = "Revisa los campos marcados";
+    private static final String REVISA = "Revise los campos marcados";
 
     private final HorarioSalonRepository horarioRepo;
     private final FormaPagoRepository formaPagoRepo;
@@ -108,12 +108,12 @@ public class ConfiguracionService {
         }
         if (porDia.size() != 7) {
             throw new OperacionInvalidaException(REVISA, "DATOS_INVALIDOS",
-                    Map.of("horarios", "Manda los 7 días de la semana, una vez cada uno."));
+                    Map.of("horarios", "Mande los 7 días de la semana, una vez cada uno."));
         }
         for (HorarioSalonDTO h : porDia.values()) {
             if (!h.abierto()) continue;
             if (h.horaAbre() == null || h.horaCierra() == null) {
-                campos.put("abre-" + h.diaSemana(), "Escribe a qué hora abre y a qué hora cierra.");
+                campos.put("abre-" + h.diaSemana(), "Escriba a qué hora abre y a qué hora cierra.");
             } else if (!h.horaCierra().isAfter(h.horaAbre())) {
                 campos.put("abre-" + h.diaSemana(), "La hora de cierre tiene que ser después de la de apertura.");
             }
@@ -148,7 +148,7 @@ public class ConfiguracionService {
         boolean algunaActiva = formas.stream().anyMatch(f -> activas.getOrDefault(f.getIdFormaPago(), f.isActivo()));
         if (!algunaActiva) {
             throw new OperacionInvalidaException(REVISA, "DATOS_INVALIDOS",
-                    Map.of("formasPago", "Deja al menos una forma de pago activa."));
+                    Map.of("formasPago", "Deje al menos una forma de pago activa."));
         }
         return activas;
     }

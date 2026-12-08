@@ -98,7 +98,7 @@ class EspecialidadesYCategoriasIT {
                 .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Ya existe esta especialidad."));
         crear("/api/especialidades", "nombreEspecialidad", " ")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Escribe la especialidad"));
+                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Escriba la especialidad"));
         crear("/api/especialidades", "nombreEspecialidad", "x".repeat(41))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Hasta 40 caracteres"));
@@ -122,7 +122,7 @@ class EspecialidadesYCategoriasIT {
                 .andExpect(jsonPath("$.campos.nombreCategoria").value("Ya existe esta categoría."));
         crear("/api/categorias", "nombreCategoria", null)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.nombreCategoria").value("Escribe la categoría"));
+                .andExpect(jsonPath("$.campos.nombreCategoria").value("Escriba la categoría"));
         crear("/api/categorias", "nombreCategoria", "x".repeat(41))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.nombreCategoria").value("Hasta 40 caracteres"));
@@ -153,7 +153,7 @@ class EspecialidadesYCategoriasIT {
                 .andExpect(jsonPath("$.idMarcaExistente").value(idOtra));
         renombrar("/api/marcas/" + idMarca, "nombreMarca", " ")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.nombreMarca").value("Escribe la marca"));
+                .andExpect(jsonPath("$.campos.nombreMarca").value("Escriba la marca"));
         renombrar("/api/marcas/999999", "nombreMarca", "Nada " + sufijo).andExpect(status().isNotFound());
         assertEquals(1L, bitacora("INVENTARIO", "EDITAR", "MARCA", "a Aurora Professional " + sufijo));
 
@@ -161,10 +161,10 @@ class EspecialidadesYCategoriasIT {
         mvc.perform(delete("/api/marcas/" + idMarca))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("MARCA_EN_USO"))
-                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbiales la marca antes de borrarla."));
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbieles la marca antes de borrarla."));
         producto("MA2-" + sufijo, idMarca, idCategoria);
         mvc.perform(delete("/api/marcas/" + idMarca))
-                .andExpect(jsonPath("$.mensaje").value("La usan 2 productos: cámbiales la marca antes de borrarla."));
+                .andExpect(jsonPath("$.mensaje").value("La usan 2 productos: cámbieles la marca antes de borrarla."));
 
         mvc.perform(delete("/api/marcas/" + idOtra)).andExpect(status().isNoContent());
         assertEquals(0L, cuantos("tb_marcas", "id_marca", idOtra));
@@ -198,7 +198,7 @@ class EspecialidadesYCategoriasIT {
         mvc.perform(delete("/api/categorias/" + idCategoria))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CATEGORIA_EN_USO"))
-                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbiales la categoría antes de borrarla."));
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 producto: cámbieles la categoría antes de borrarla."));
 
         mvc.perform(delete("/api/categorias/" + idOtra)).andExpect(status().isNoContent());
         assertEquals(0L, cuantos("tb_categorias", "id_categoria", idOtra));
@@ -231,21 +231,21 @@ class EspecialidadesYCategoriasIT {
                 .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Ya existe esta especialidad."));
         renombrar("/api/especialidades/" + idEspecialidad, "nombreEspecialidad", null)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Escribe la especialidad"));
+                .andExpect(jsonPath("$.campos.nombreEspecialidad").value("Escriba la especialidad"));
         renombrar("/api/especialidades/999999", "nombreEspecialidad", "Nada " + sufijo).andExpect(status().isNotFound());
         assertEquals(1L, bitacora("SERVICIOS", "EDITAR", "ESPECIALIDAD", "a Uñas y pedicura " + sufijo));
 
         mvc.perform(delete("/api/especialidades/" + idEspecialidad))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("ESPECIALIDAD_EN_USO"))
-                .andExpect(jsonPath("$.mensaje").value("La usa 1 empleada: cámbiales la especialidad antes de borrarla."));
+                .andExpect(jsonPath("$.mensaje").value("La usa 1 empleada: cámbieles la especialidad antes de borrarla."));
         for (boolean activo : new boolean[] {true, false}) {
             jdbc.sql("insert into tb_servicios (nombre_servicio, id_especialidad, precio, activo) values (:n, :e, 20, :a)")
                     .param("n", "Servicio " + activo + " " + sufijo).param("e", idEspecialidad).param("a", activo).update();
         }
         mvc.perform(delete("/api/especialidades/" + idEspecialidad))
                 .andExpect(jsonPath("$.mensaje").value(
-                        "La usan 2 servicios (con los inactivos) y 1 empleada: cámbiales la especialidad antes de borrarla."));
+                        "La usan 2 servicios (con los inactivos) y 1 empleada: cámbieles la especialidad antes de borrarla."));
 
         mvc.perform(delete("/api/especialidades/" + idOtra)).andExpect(status().isNoContent());
         assertEquals(0L, cuantos("tb_especialidades", "id_especialidad", idOtra));

@@ -201,13 +201,13 @@ class ContabilizarIT {
         mvc.perform(get("/api/contabilidad/contabilizar/INVENTARIO").param("desde", "2099-01-01").param("hasta", "2099-01-31")
                         .with(authentication(sesionContador)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.origen").value("Elige VENTAS, COMPRAS, PLANILLA o TARJETAS."));
+                .andExpect(jsonPath("$.campos.origen").value("Elija VENTAS, COMPRAS, PLANILLA o TARJETAS."));
         vistaPrevia("2099-01-31", "2099-01-01")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.hasta").value("Tiene que ser igual o después de la fecha inicial."));
         enviar(sesionContador, post(RUTA), "{ \"desde\": null, \"hasta\": \"2099-01-31\" }")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.desde").value("Escribe la fecha inicial"));
+                .andExpect(jsonPath("$.campos.desde").value("Escriba la fecha inicial"));
         mvc.perform(get("/api/contabilidad/contabilizar/ventas").param("desde", "2099-01-01").param("hasta", "2099-01-31")
                         .with(authentication(sesionContador)))
                 .andExpect(status().isOk())

@@ -149,7 +149,7 @@ class ContabilidadPartidasIT {
                 .andExpect(jsonPath("$.campos.lineas").value("Línea 1: pon el monto en el debe o en el haber, no en los dos ni en cero."));
         enviar(post("/api/contabilidad/partidas"), partida("2099-01-15", "Mala", linea("0000", "5.00", "0")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.lineas").value("Línea 1: elige una cuenta del plan."));
+                .andExpect(jsonPath("$.campos.lineas").value("Línea 1: elija una cuenta del plan."));
         sinDejarRastro(post("/api/contabilidad/partidas"), partida("2099-01-15", "Agrupadora", linea("91", "5.00", "0")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("La cuenta 91 no acepta movimiento o está inactiva"));

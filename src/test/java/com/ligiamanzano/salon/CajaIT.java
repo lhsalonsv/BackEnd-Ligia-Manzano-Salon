@@ -150,7 +150,7 @@ class CajaIT {
 
         enviar(post("/api/cajas/" + idCaja + "/cerrar"), "{ }")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.efectivoContado").value("Escribe el efectivo contado"));
+                .andExpect(jsonPath("$.campos.efectivoContado").value("Escriba el efectivo contado"));
         enviar(post("/api/cajas/" + idCaja + "/cerrar"), "{ \"efectivoContado\": 78.50 }")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idCaja").value(idCaja))

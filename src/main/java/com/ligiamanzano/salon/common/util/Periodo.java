@@ -14,7 +14,7 @@ public record Periodo(YearMonth mes) {
         try {
             mes = YearMonth.parse(texto == null ? "" : texto.trim());
         } catch (DateTimeParseException e) {
-            throw error("Escribe el mes como AAAA-MM (por ejemplo 2026-11).");
+            throw error("Escriba el mes como AAAA-MM (por ejemplo 2026-11).");
         }
         if (mes.isAfter(YearMonth.from(Fechas.hoy()))) {
             throw error("No puede ser un mes futuro.");

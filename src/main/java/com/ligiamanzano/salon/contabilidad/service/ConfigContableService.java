@@ -40,10 +40,10 @@ public class ConfigContableService {
             String problema = codigo == null ? null : problemaDeCuenta(campo, codigo);
             if (problema != null) campos.put(campo, problema);
         });
-        if (!tipos.existeActivo(dto.tipoPartidaVentas())) campos.put("tipoPartidaVentas", "Elige un tipo de partida activo.");
-        if (!tipos.existeActivo(dto.tipoPartidaCompras())) campos.put("tipoPartidaCompras", "Elige un tipo de partida activo.");
+        if (!tipos.existeActivo(dto.tipoPartidaVentas())) campos.put("tipoPartidaVentas", "Elija un tipo de partida activo.");
+        if (!tipos.existeActivo(dto.tipoPartidaCompras())) campos.put("tipoPartidaCompras", "Elija un tipo de partida activo.");
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
 
         ConfigContableEntity c = buscar();

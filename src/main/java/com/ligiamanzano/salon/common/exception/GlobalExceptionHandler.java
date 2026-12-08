@@ -105,7 +105,7 @@ public class GlobalExceptionHandler {
                 campos.putIfAbsent(f.getField(), f.getDefaultMessage());
             }
         });
-        return error(HttpStatus.BAD_REQUEST, "Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+        return error(HttpStatus.BAD_REQUEST, "Revise los campos marcados", "DATOS_INVALIDOS", campos);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -141,18 +141,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthorizationDeniedException.class)
     public ResponseEntity<Map<String, Object>> sinPermiso(AuthorizationDeniedException e) {
-        return error(HttpStatus.FORBIDDEN, "No tienes permiso para esta acción", "SIN_PERMISO", null);
+        return error(HttpStatus.FORBIDDEN, "No tiene permiso para esta acción", "SIN_PERMISO", null);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, Object>> tipoInvalido(MethodArgumentTypeMismatchException e) {
-        return error(HttpStatus.BAD_REQUEST, "Revisa los campos marcados", "DATOS_INVALIDOS",
+        return error(HttpStatus.BAD_REQUEST, "Revise los campos marcados", "DATOS_INVALIDOS",
                 Map.of(e.getName(), "Valor no válido"));
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<Map<String, Object>> parametroFaltante(MissingServletRequestParameterException e) {
-        return error(HttpStatus.BAD_REQUEST, "Revisa los campos marcados", "DATOS_INVALIDOS",
+        return error(HttpStatus.BAD_REQUEST, "Revise los campos marcados", "DATOS_INVALIDOS",
                 Map.of(e.getParameterName(), "Obligatorio"));
     }
 
@@ -166,14 +166,14 @@ public class GlobalExceptionHandler {
             return errorDeSpring(respuestaDeSpring);
         }
         log.error("Error no controlado", e);
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error. Intenta de nuevo.", "ERROR_INTERNO", null);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error. Intente de nuevo.", "ERROR_INTERNO", null);
     }
 
     private ResponseEntity<Map<String, Object>> errorDeSpring(ErrorResponse e) {
         HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
         if (status == null || status.is5xxServerError()) {
             log.error("Error no controlado", (Exception) e);
-            return error(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error. Intenta de nuevo.", "ERROR_INTERNO", null);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error. Intente de nuevo.", "ERROR_INTERNO", null);
         }
         return switch (status) {
             case NOT_FOUND -> error(status, "No existe", "NO_ENCONTRADO", null);

@@ -158,8 +158,8 @@ public class BitacoraService {
         try {
             return Integer.valueOf(valor);
         } catch (NumberFormatException e) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
-                    Map.of("idUsuario", "Elige una persona de la lista."));
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
+                    Map.of("idUsuario", "Elija una persona de la lista."));
         }
     }
 

@@ -88,7 +88,7 @@ public class NotaCreditoService {
         Map<String, String> campos = new LinkedHashMap<>();
         String motivo = Texto.limpio(dto == null ? null : dto.motivo());
         if (motivo == null || motivo.length() < MOTIVO_MIN || motivo.length() > MOTIVO_MAX) {
-            campos.put("motivo", "Escribe el motivo, de 5 a 3000 caracteres.");
+            campos.put("motivo", "Escriba el motivo, de 5 a 3000 caracteres.");
         }
         List<LineaNc> lineas = revisarLineas(ccf, dto == null ? null : dto.lineas(), campos);
         boolean lineasBien = campos.keySet().stream().noneMatch(k -> k.equals("lineas") || k.startsWith("linea-"));
@@ -103,7 +103,7 @@ public class NotaCreditoService {
         NotaCreditoRequest.Reembolso pedido = dto == null ? null : dto.reembolso();
         PagoForma forma = revisarReembolso(ccf.idVenta(), pedido, lineasBien ? total : null, campos);
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         CajaEntity caja = cajas.abierta().orElseThrow(() ->
                 new ConflictoException("No hay una caja abierta: ábrala antes de devolver el dinero.", "CAJA_CERRADA", null));
@@ -157,7 +157,7 @@ public class NotaCreditoService {
     private List<LineaNc> revisarLineas(Ccf ccf, List<NotaCreditoRequest.Linea> pedidas, Map<String, String> campos) {
         List<LineaNc> revisadas = new ArrayList<>();
         if (pedidas == null || pedidas.isEmpty()) {
-            campos.put("lineas", "Elige al menos una línea.");
+            campos.put("lineas", "Elija al menos una línea.");
             return revisadas;
         }
         Map<Integer, LineaCcf> delCredito = new HashMap<>();
@@ -194,19 +194,19 @@ public class NotaCreditoService {
 
     private PagoForma revisarReembolso(Integer idVenta, NotaCreditoRequest.Reembolso r, BigDecimal total, Map<String, String> campos) {
         if (r == null || r.idFormaPago() == null) {
-            campos.put("reembolso", "Elige cómo se devuelve el dinero.");
+            campos.put("reembolso", "Elija cómo se devuelve el dinero.");
             return null;
         }
         PagoForma f = idVenta == null ? null : repo.pagos(idVenta).stream()
                 .filter(p -> p.idFormaPago() == r.idFormaPago())
                 .findFirst().orElse(null);
         if (f == null) {
-            campos.put("reembolso", "Elige una de las formas con que se pagó la venta.");
+            campos.put("reembolso", "Elija una de las formas con que se pagó la venta.");
             return null;
         }
         String referencia = Texto.limpio(r.referencia());
         if (f.pideReferencia() && referencia == null) {
-            campos.put("reembolso", "Escribe la referencia de la devolución con " + f.nombre().toLowerCase(Locale.ROOT) + ".");
+            campos.put("reembolso", "Escriba la referencia de la devolución con " + f.nombre().toLowerCase(Locale.ROOT) + ".");
         } else if (referencia != null && referencia.length() > REFERENCIA_MAX) {
             campos.put("reembolso", "La referencia admite hasta 40 caracteres.");
         } else if (total != null && f.disponible().compareTo(total) < 0) {

@@ -250,8 +250,8 @@ class AgendaIT {
     void lasReglasDeUnaCita() throws Exception {
         enviar(post("/api/citas"), "{ }")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.cliente").value("Elige la clienta."))
-                .andExpect(jsonPath("$.campos.servicios").value("Agrega al menos un servicio."));
+                .andExpect(jsonPath("$.campos.cliente").value("Elija la clienta."))
+                .andExpect(jsonPath("$.campos.servicios").value("Agregue al menos un servicio."));
         enviar(post("/api/citas"), cuerpo(null, tramo(0, null, lunes("09:00"), lunes("10:00"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.servicio-0").value("Ese servicio no existe."));
@@ -365,7 +365,7 @@ class AgendaIT {
                 .andExpect(jsonPath("$.mensaje").value("La cita está cancelada: no se puede cambiar a en curso."));
         estado(idCancelada, "ATENDIDA")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.estado").value("Elige EN_CURSO, NO_VINO o CANCELADA."));
+                .andExpect(jsonPath("$.campos.estado").value("Elija EN_CURSO, NO_VINO o CANCELADA."));
         estado(idCancelada, null).andExpect(status().isBadRequest());
         estado(0, "EN_CURSO").andExpect(status().isNotFound());
     }

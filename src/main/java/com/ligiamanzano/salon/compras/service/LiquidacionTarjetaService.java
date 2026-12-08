@@ -129,11 +129,11 @@ public class LiquidacionTarjetaService {
         if (dto.idCompraComision() != null) {
             CompraEntity compra = compras.findById(dto.idCompraComision()).orElse(null);
             if (compra == null || ANULADA.equals(compra.getEstado()) || !compra.getIdProveedor().equals(dto.idProveedor())) {
-                campos.put("idCompraComision", "Elige una compra registrada de este mismo banco.");
+                campos.put("idCompraComision", "Elija una compra registrada de este mismo banco.");
             }
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         BigDecimal esperado = dto.montoLiquidado().subtract(cero(dto.anticipoIva())).subtract(cero(dto.comisionTotal()));
         if (esperado.compareTo(dto.montoDepositado()) != 0) {

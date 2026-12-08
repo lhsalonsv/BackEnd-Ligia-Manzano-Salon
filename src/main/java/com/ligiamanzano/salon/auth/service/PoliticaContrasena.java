@@ -32,12 +32,12 @@ public class PoliticaContrasena {
         } else if (nueva.length() > MAXIMO) {
             error = "Puede tener hasta " + MAXIMO + " caracteres.";
         } else if (n.contains(nombreUsuario.toLowerCase(Locale.ROOT))) {
-            error = "No puede contener tu usuario.";
+            error = "No puede contener su usuario.";
         } else if (PROHIBIDAS.contains(n)) {
             error = "Es demasiado común.";
         }
         if (error != null) {
-            throw new OperacionInvalidaException("Revisa los datos marcados.", "CONTRASENA_DEBIL",
+            throw new OperacionInvalidaException("Revise los datos marcados.", "CONTRASENA_DEBIL",
                     Map.of("contrasenaNueva", error));
         }
     }

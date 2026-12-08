@@ -437,7 +437,7 @@ class PruebaSprint2IT {
                 "{ \"descripcion\": \"Descuento por pronto pago\", \"codigoCuenta\": \"51010201\", \"cantidad\": 1, \"costoUnitario\": 5.00 }");
         enviar(post("/api/compras"), nota.replace("\"idCompraRelacionada\": " + idCcf, "\"idCompraRelacionada\": null"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.idCompraRelacionada").value("Elige la compra que corrige."));
+                .andExpect(jsonPath("$.campos.idCompraRelacionada").value("Elija la compra que corrige."));
         enviar(post("/api/compras"), nota.replace("\"NC\"", "\"ND\"").replace("{ \"descripcion\": \"Descuento por pronto pago\"", "{ \"idProducto\": " + idA))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.detalle").value("La línea 1: una nota de débito no lleva productos."));
@@ -638,7 +638,7 @@ class PruebaSprint2IT {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.tipoDocumentoProveedor").value("Elige el tipo de documento"));
+                .andExpect(jsonPath("$.campos.tipoDocumentoProveedor").value("Elija el tipo de documento"));
         mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
                 .andExpect(status().isNotFound());

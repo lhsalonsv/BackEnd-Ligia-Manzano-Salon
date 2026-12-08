@@ -93,7 +93,7 @@ public class ProductoService {
             p.setCodigo(codigoActual);
         } else if (!p.getCodigo().equals(codigoActual) && codigos.productoVendido(idProducto)) {
             if (!p.getCodigo().equalsIgnoreCase(codigoActual)) {
-                throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+                throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                         Map.of("codigo", "Ya se vendió: el código no se puede cambiar porque va en sus facturas."));
             }
             p.setCodigo(codigoActual);
@@ -124,7 +124,7 @@ public class ProductoService {
                     inventario.consumir(idProducto, -diferencia, InventarioService.SALIDA_AJUSTE, motivo, null);
                 } else {
                     BigDecimal costo = inventario.ultimoCosto(idProducto).orElseThrow(() -> errorDeCampo("cantidad",
-                            "Este producto nunca se compró y no hay costo para la entrada. Registra una compra."));
+                            "Este producto nunca se compró y no hay costo para la entrada. Registre una compra."));
                     inventario.entrada(idProducto, InventarioService.ENTRADA_AJUSTE, diferencia, costo, null, motivo);
                 }
             }
@@ -159,7 +159,7 @@ public class ProductoService {
             campos.put("comisionFija", "No puede ser mayor que el precio sin IVA ($" + sinIva.toPlainString() + ").");
         }
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         String codigo = Texto.mayusculas(dto.codigo());
         if (codigo == null) return;

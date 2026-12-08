@@ -101,7 +101,7 @@ class ClientesIT {
                 "\"tipoDocumento\": \"13\", \"numDocumento\": \"%s\"");
         enviar(recepcion, post("/api/clientes"), conDui.formatted("21415455-1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.numDocumento").value("Ese DUI no existe: revisa el último dígito."));
+                .andExpect(jsonPath("$.campos.numDocumento").value("Ese DUI no existe: revise el último dígito."));
         jdbc.sql("delete from tb_clientes where tipo_documento = '13' and num_documento = '21415455-4'").update();
         enviar(recepcion, post("/api/clientes"), conDui.formatted("21415455-4"))
                 .andExpect(status().isCreated());

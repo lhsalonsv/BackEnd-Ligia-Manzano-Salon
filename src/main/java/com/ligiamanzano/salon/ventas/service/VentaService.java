@@ -76,7 +76,7 @@ public class VentaService {
         Map<String, String> campos = new LinkedHashMap<>();
         String tipo = dto.tipoDte();
         boolean tipoValido = VentaCalculo.FACTURA.equals(tipo) || VentaCalculo.CREDITO_FISCAL.equals(tipo);
-        if (!tipoValido) campos.put("tipoDte", "Elige factura (01) o crédito fiscal (03).");
+        if (!tipoValido) campos.put("tipoDte", "Elija factura (01) o crédito fiscal (03).");
         revisarCliente(dto, campos);
         List<LineaRevisada> lineas = revisarLineas(dto.detalle(), campos);
         BigDecimal ivaPct = parametros.numero(ParametroService.IVA_PCT);
@@ -94,14 +94,14 @@ public class VentaService {
             } else if (descuento.compareTo(bruto) > 0) {
                 campos.put("descuento", "No puede pasar de $" + bruto.toPlainString() + ".");
             } else {
-                if (descuento.signum() > 0 && motivo == null) campos.put("motivoDescuento", "Escribe el motivo del descuento.");
+                if (descuento.signum() > 0 && motivo == null) campos.put("motivoDescuento", "Escriba el motivo del descuento.");
                 if (motivo != null && motivo.length() > MOTIVO_MAX) campos.put("motivoDescuento", "Hasta 100 caracteres.");
                 calculo = VentaCalculo.calcular(tipo, entradas, descuento, ivaPct);
             }
         }
         Map<Short, FormaPagoEntity> formas = revisarPagos(dto.pagos(), calculo, campos);
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
 
         CajaEntity caja = cajas.abierta().orElseThrow(() ->
@@ -241,7 +241,7 @@ public class VentaService {
         consultas.cliente(dto.idCliente()).ifPresentOrElse(c -> {
             if (!c.activo()) campos.put("cliente", "Esa clienta está inactiva.");
             else if (c.documentoInvalido() != null) {
-                campos.put("cliente", "El " + c.documentoInvalido() + " de " + c.nombre() + " no existe: corrígelo en Clientes antes de cobrar.");
+                campos.put("cliente", "El " + c.documentoInvalido() + " de " + c.nombre() + " no existe: corríjalo en Clientes antes de cobrar.");
             } else if (credito && !c.faltanParaCredito().isEmpty()) {
                 campos.put("cliente", c.nombre() + " no tiene " + Texto.enumerar(c.faltanParaCredito()) + ": complételos en Clientes.");
             }
@@ -251,7 +251,7 @@ public class VentaService {
     private List<LineaRevisada> revisarLineas(List<LineaVentaRequest> detalle, Map<String, String> campos) {
         List<LineaRevisada> revisadas = new ArrayList<>();
         if (detalle == null || detalle.isEmpty()) {
-            campos.put("lineas", "Agrega al menos una línea.");
+            campos.put("lineas", "Agregue al menos una línea.");
             return revisadas;
         }
         for (int i = 0; i < detalle.size(); i++) {
@@ -262,11 +262,11 @@ public class VentaService {
             short unidad = UNIDAD_SERVICIO;
             Producto producto = null;
             if ((l.idServicio() == null) == (l.idProducto() == null)) {
-                problema = "elige un servicio o un producto.";
+                problema = "elija un servicio o un producto.";
             } else if (l.cantidad() == null || l.cantidad() < 1 || l.cantidad() > CANTIDAD_MAX) {
                 problema = "la cantidad va de 1 a 9999.";
             } else if (l.precioUnitario() == null || l.precioUnitario().signum() < 0 || l.precioUnitario().scale() > 2) {
-                problema = "escribe el precio, con hasta 2 decimales.";
+                problema = "escriba el precio, con hasta 2 decimales.";
             } else if (l.idServicio() != null) {
                 Optional<Servicio> s = consultas.servicio(l.idServicio());
                 if (s.isEmpty() || !s.get().activo()) {
@@ -299,7 +299,7 @@ public class VentaService {
 
             Empleada empleada = null;
             if (l.idEmpleado() == null) {
-                campos.put("empleado-" + i, "Elige quién lo hizo o lo vendió.");
+                campos.put("empleado-" + i, "Elija quién lo hizo o lo vendió.");
             } else {
                 Optional<Empleada> e = consultas.empleada(l.idEmpleado());
                 if (e.isEmpty()) campos.put("empleado-" + i, "Esa persona no existe.");
@@ -314,7 +314,7 @@ public class VentaService {
     private Map<Short, FormaPagoEntity> revisarPagos(List<PagoRequest> pagos, Resultado calculo, Map<String, String> campos) {
         Map<Short, FormaPagoEntity> formas = new HashMap<>();
         if (pagos == null || pagos.isEmpty()) {
-            campos.put("pagos", "Agrega al menos un pago.");
+            campos.put("pagos", "Agregue al menos un pago.");
             return formas;
         }
         BigDecimal suma = CERO;
@@ -324,7 +324,7 @@ public class VentaService {
             String clave = "pago-" + i;
             FormaPagoEntity f = p.idFormaPago() == null ? null : formasPago.findById(p.idFormaPago()).orElse(null);
             if (f == null || !f.isActivo()) {
-                campos.put(clave, "Elige una forma de pago activa.");
+                campos.put(clave, "Elija una forma de pago activa.");
                 montosValidos = false;
                 continue;
             }
@@ -337,7 +337,7 @@ public class VentaService {
             }
             suma = suma.add(p.monto());
             if (f.isPideReferencia() && referencia == null) {
-                campos.put(clave, "Escribe la referencia del pago con " + f.getNombre().toLowerCase(Locale.ROOT) + ".");
+                campos.put(clave, "Escriba la referencia del pago con " + f.getNombre().toLowerCase(Locale.ROOT) + ".");
             } else if (referencia != null && referencia.length() > REFERENCIA_MAX) {
                 campos.put(clave, "La referencia admite hasta 40 caracteres.");
             } else if (p.montoRecibido() != null && !f.esEfectivo()) {

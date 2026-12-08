@@ -52,12 +52,12 @@ public class SecurityConfig {
 
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
-                                RespuestaError.escribir(res, 401, "NO_AUTENTICADO", "La sesión expiró. Inicia sesión de nuevo."))
+                                RespuestaError.escribir(res, 401, "NO_AUTENTICADO", "La sesión expiró. Inicie sesión de nuevo."))
                         .accessDeniedHandler((req, res, ex) -> {
                             if (tieneCambioPendiente()) {
-                                RespuestaError.escribir(res, 403, "CAMBIO_CONTRASENA_REQUERIDO", "Debes cambiar tu contraseña para continuar.");
+                                RespuestaError.escribir(res, 403, "CAMBIO_CONTRASENA_REQUERIDO", "Debe cambiar su contraseña para continuar.");
                             } else {
-                                RespuestaError.escribir(res, 403, "SIN_PERMISO", "No tienes permiso para esta acción.");
+                                RespuestaError.escribir(res, 403, "SIN_PERMISO", "No tiene permiso para esta acción.");
                             }
                         }))
 

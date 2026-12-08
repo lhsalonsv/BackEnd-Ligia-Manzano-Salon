@@ -44,8 +44,8 @@ public class DteConsultaService {
         List<DocumentoDteDTO> documentos;
         if (texto != null) {
             if (texto.length() < LETRAS_MINIMAS) {
-                throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
-                        Map.of("buscar", "Escribe al menos 3 letras."));
+                throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
+                        Map.of("buscar", "Escriba al menos 3 letras."));
             }
             documentos = consultas.buscar(texto, MAXIMO_BUSQUEDA);
         } else {

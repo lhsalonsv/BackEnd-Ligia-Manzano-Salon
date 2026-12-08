@@ -59,7 +59,7 @@ public class ContabilizarService {
     @Transactional
     public ImpuestosDTO generarImpuestos(short anio, short mes) {
         if (mes < 1 || mes > 12) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("mes", "El mes va de 1 a 12."));
         }
         int idPartida = repo.generarImpuestos(anio, mes, UsuarioActual.id());
@@ -72,10 +72,10 @@ public class ContabilizarService {
     private static String validar(String origen, LocalDate desde, LocalDate hasta) {
         String elegido = origen.toUpperCase(Locale.ROOT);
         Map<String, String> campos = new LinkedHashMap<>();
-        if (!ORIGENES.containsKey(elegido)) campos.put("origen", "Elige VENTAS, COMPRAS, PLANILLA o TARJETAS.");
+        if (!ORIGENES.containsKey(elegido)) campos.put("origen", "Elija VENTAS, COMPRAS, PLANILLA o TARJETAS.");
         if (hasta.isBefore(desde)) campos.put("hasta", "Tiene que ser igual o después de la fecha inicial.");
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
         return elegido;
     }

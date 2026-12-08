@@ -112,8 +112,8 @@ public class CitaService {
     public CitaDTO cambiarEstado(int idCita, EstadoCitaRequest dto) {
         String nuevo = dto.estado() == null ? null : dto.estado().trim().toUpperCase(Locale.ROOT);
         if (nuevo == null || !ESTADOS_PEDIBLES.contains(nuevo)) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
-                    Map.of("estado", "Elige EN_CURSO, NO_VINO o CANCELADA."));
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
+                    Map.of("estado", "Elija EN_CURSO, NO_VINO o CANCELADA."));
         }
         CitaEntity c = repo.findById(idCita)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró la cita."));

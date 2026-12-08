@@ -166,6 +166,6 @@ class FacturacionListaIT {
                 .andExpect(jsonPath("$.documentos[*].idDte", hasItem(tarde)));
         mvc.perform(get("/api/dtes").param("buscar", "ab"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.buscar").value("Escribe al menos 3 letras."));
+                .andExpect(jsonPath("$.campos.buscar").value("Escriba al menos 3 letras."));
     }
 }

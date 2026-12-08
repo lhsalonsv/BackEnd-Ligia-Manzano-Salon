@@ -66,7 +66,7 @@ public class MarcaService {
         MarcaEntity m = buscar(idMarca);
         long productos = repo.productosQueLaUsan(idMarca);
         if (productos > 0) {
-            throw new ConflictoException(UsoDeCatalogo.productos(productos) + ": cámbiales la marca antes de borrarla.",
+            throw new ConflictoException(UsoDeCatalogo.productos(productos) + ": cámbieles la marca antes de borrarla.",
                     "MARCA_EN_USO", null);
         }
         repo.delete(m);

@@ -61,7 +61,7 @@ public class InventarioFisicoService {
                     Map.of("fechaCorte", "Ya hay un conteo con esta fecha."));
         }
         if (repo.findFirstByEstado(BORRADOR).isPresent()) {
-            throw errorDeCampo("fechaCorte", "Ya hay un conteo abierto: ciérralo antes de empezar otro.");
+            throw errorDeCampo("fechaCorte", "Ya hay un conteo abierto: ciérrelo antes de empezar otro.");
         }
         InventarioFisicoEntity f = new InventarioFisicoEntity();
         f.setFechaCorte(dto.fechaCorte());
@@ -125,7 +125,7 @@ public class InventarioFisicoService {
     }
 
     private String revisarFilas(List<ConteoRequest> filas) {
-        if (filas == null || filas.isEmpty()) return "Manda al menos un producto contado.";
+        if (filas == null || filas.isEmpty()) return "Mande al menos un producto contado.";
         Set<Integer> vistos = new HashSet<>();
         for (ConteoRequest fila : filas) {
             if (fila.cantidadContada() == null || fila.cantidadContada() < 0) {

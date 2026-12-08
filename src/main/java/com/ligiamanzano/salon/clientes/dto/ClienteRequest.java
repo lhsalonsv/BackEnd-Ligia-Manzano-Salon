@@ -3,10 +3,10 @@ package com.ligiamanzano.salon.clientes.dto;
 import jakarta.validation.constraints.*;
 
 public record ClienteRequest(
-        @NotBlank(message = "Escribe el nombre") @Size(max = 80, message = "Hasta 80 caracteres") String nombre,
+        @NotBlank(message = "Escriba el nombre") @Size(max = 80, message = "Hasta 80 caracteres") String nombre,
         @Size(max = 80, message = "Hasta 80 caracteres") String apellido,
-        @NotBlank(message = "Escribe el teléfono")
-        @Pattern(regexp = "^(\\d{4}-\\d{4}|\\+\\d{8,15})$", message = "Usa 7000-0000 o +código y número") String telefono,
+        @NotBlank(message = "Escriba el teléfono")
+        @Pattern(regexp = "^(\\d{4}-\\d{4}|\\+\\d{8,15})$", message = "Use 7000-0000 o +código y número") String telefono,
         @Email(message = "Correo no válido") @Size(max = 100, message = "Hasta 100 caracteres") String correo,
         @Min(value = 1, message = "El día va de 1 a 31") @Max(value = 31, message = "El día va de 1 a 31") Short diaCumple,
         @Min(value = 1, message = "El mes va de 1 a 12") @Max(value = 12, message = "El mes va de 1 a 12") Short mesCumple,

@@ -217,7 +217,7 @@ public class CompraService {
         String problemaExentas = revisarCuentaExentas(c.getComprasExentas(), cuentaExentas);
         if (problemaExentas != null) campos.put("codigoCuentaExentas", problemaExentas);
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
 
         c.setCodigoCuentaExentas(cuentaExentas);
@@ -248,16 +248,16 @@ public class CompraService {
             campos.put("idProveedor", "Ese proveedor está inactivo.");
         }
         if (numeroDocumento == null && !OTRO.equals(tipo)) {
-            campos.put("numeroDocumentoProveedor", "Escribe el número de control del documento.");
+            campos.put("numeroDocumentoProveedor", "Escriba el número de control del documento.");
         } else if (numeroDocumento != null && esElectronico(dto)) {
             String problemaNumero = revisarNumeroControl(numeroDocumento, tipo);
             if (problemaNumero != null) campos.put("numeroDocumentoProveedor", problemaNumero);
         }
         if (dto.claseDocumento() != DTE && dto.claseDocumento() != IMPRESO) {
-            campos.put("claseDocumento", "Elige DTE o impreso.");
+            campos.put("claseDocumento", "Elija DTE o impreso.");
         }
         if (CON_IVA.contains(tipo) && dto.claseDocumento() == DTE && codigoGeneracion == null) {
-            campos.put("codigoGeneracionProveedor", "Escribe el código de generación del DTE (36 caracteres).");
+            campos.put("codigoGeneracionProveedor", "Escriba el código de generación del DTE (36 caracteres).");
         }
         String problemaRelacionada = revisarRelacionada(nota, dto.idCompraRelacionada(), dto.idProveedor());
         if (problemaRelacionada != null) {
@@ -277,7 +277,7 @@ public class CompraService {
         String problemaExentas = revisarCuentaExentas(dto.comprasExentas(), Texto.limpio(dto.codigoCuentaExentas()));
         if (problemaExentas != null) campos.put("codigoCuentaExentas", problemaExentas);
         if (!campos.isEmpty()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", campos);
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", campos);
         }
 
         Optional<CompraEntity> repetida = Optional.empty();
@@ -318,11 +318,11 @@ public class CompraService {
         if (!nota) {
             return idCompraRelacionada == null ? null : "Solo una nota de crédito o débito corrige otra compra.";
         }
-        if (idCompraRelacionada == null) return "Elige la compra que corrige.";
+        if (idCompraRelacionada == null) return "Elija la compra que corrige.";
         CompraEntity relacionada = repo.findById(idCompraRelacionada).orElse(null);
         if (relacionada == null || !relacionada.getIdProveedor().equals(idProveedor)
                 || !CCF.equals(relacionada.getTipoDocumentoProveedor()) || ANULADA.equals(relacionada.getEstado())) {
-            return "Elige un CCF registrado de este mismo proveedor.";
+            return "Elija un CCF registrado de este mismo proveedor.";
         }
         return null;
     }
@@ -348,7 +348,7 @@ public class CompraService {
 
     private String revisarCuentaExentas(BigDecimal exentas, String cuenta) {
         if (exentas == null || exentas.signum() <= 0) return null;
-        if (cuenta == null) return "Elige la cuenta contable de las compras exentas.";
+        if (cuenta == null) return "Elija la cuenta contable de las compras exentas.";
         return cuentas.problemaParaRegistrar(cuenta);
     }
 
@@ -358,10 +358,10 @@ public class CompraService {
             LineaCompraRequest linea = lineas.get(i);
             String inicio = "La línea " + (i + 1) + ": ";
             if (linea.idProducto() == null) {
-                if (Texto.limpio(linea.descripcion()) == null) return inicio + "escribe la descripción del gasto.";
+                if (Texto.limpio(linea.descripcion()) == null) return inicio + "escriba la descripción del gasto.";
                 if (linea.cantidad() != 1) return inicio + "un gasto lleva cantidad 1.";
                 String cuenta = Texto.limpio(linea.codigoCuenta());
-                if (cuenta == null) return inicio + "elige la cuenta contable del gasto.";
+                if (cuenta == null) return inicio + "elija la cuenta contable del gasto.";
                 String problema = cuentas.problemaParaRegistrar(cuenta);
                 if (problema != null) return inicio + minuscula(problema);
                 continue;

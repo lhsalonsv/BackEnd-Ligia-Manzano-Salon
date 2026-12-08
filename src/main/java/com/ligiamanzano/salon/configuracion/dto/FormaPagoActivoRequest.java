@@ -4,5 +4,5 @@ import jakarta.validation.constraints.NotNull;
 
 public record FormaPagoActivoRequest(
         @NotNull(message = "Falta la forma de pago") Short idFormaPago,
-        @NotNull(message = "Indica si está activa") Boolean activo
+        @NotNull(message = "Indique si está activa") Boolean activo
 ) {}

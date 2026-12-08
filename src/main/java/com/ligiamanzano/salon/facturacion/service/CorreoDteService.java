@@ -61,10 +61,10 @@ public class CorreoDteService {
         String correo = Texto.limpio(dto == null ? null : dto.correo());
         if (correo == null) correo = Texto.limpio(d.receptorCorreo());
         if (correo == null) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", Map.of("correo", "Escribe el correo."));
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", Map.of("correo", "Escriba el correo."));
         }
         if (correo.length() > 100 || !CORREO.matcher(correo).matches()) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS", Map.of("correo", "Ese correo no es válido."));
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", Map.of("correo", "Ese correo no es válido."));
         }
         if (!envio.disponible()) {
             throw new ServicioNoDisponibleException("El correo todavía no está configurado en el servidor.", NO_DISPONIBLE);
@@ -73,7 +73,7 @@ public class CorreoDteService {
             mandar(d, correo);
         } catch (RuntimeException e) {
             log.error("No se pudo mandar el correo del DTE {}: {}", idDte, e.getMessage());
-            throw new ServicioNoDisponibleException("No se pudo enviar el correo. Intenta de nuevo más tarde.", NO_DISPONIBLE);
+            throw new ServicioNoDisponibleException("No se pudo enviar el correo. Intente de nuevo más tarde.", NO_DISPONIBLE);
         }
         return new CorreoEnviadoDTO(Fechas.local(repo.marcarEnviado(idDte)), correo);
     }

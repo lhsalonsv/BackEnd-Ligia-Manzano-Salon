@@ -26,11 +26,11 @@ public class ReporteService {
 
     public ReporteVentasDTO ventas(LocalDate desde, LocalDate hasta) {
         if (hasta.isBefore(desde)) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("hasta", "Tiene que ser igual o después de la fecha inicial."));
         }
         if (ChronoUnit.DAYS.between(desde, hasta) + 1 > DIAS_MAX) {
-            throw new OperacionInvalidaException("Revisa los campos marcados", "DATOS_INVALIDOS",
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("hasta", "El rango no puede pasar de 366 días."));
         }
         Totales t = repo.totales(desde, hasta);
