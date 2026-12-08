@@ -79,32 +79,121 @@ public class HaciendaClient {
         return enviar(ambiente, "/fesv/recepcion/consultadte/", cuerpo, null);
     }
 
-    private Optional<RespuestaHacienda> enviar(String ambiente, String ruta, Map<String, Object> cuerpo, String firmado) {
+    public record RespuestaEvento(Integer httpStatus, String estado, String selloRecibido, OffsetDateTime fechaHora, String mensaje,
+                                  List<String> observaciones, String documentoFirmado) {
+        public boolean recibido() {
+            return "RECIBIDO".equals(estado);
+        }
+    }
+
+    public record RespuestaLote(Integer httpStatus, String estado, String idEnvio, String codigoLote, String codigoMsg,
+                                String descripcionMsg) {
+        public boolean recibido() {
+            return "RECIBIDO".equals(estado) && codigoLote != null;
+        }
+    }
+
+    public boolean enLinea(String ambiente) {
+        if (!conectado()) return false;
+        tokens.olvidar(ambiente);
+        return tokens.token(ambiente).isPresent();
+    }
+
+    public Optional<RespuestaEvento> contingencia(String ambiente, String evento) {
+        if (!conectado()) return Optional.empty();
+        String firmado = firmador.firmar(evento);
+        Map<String, Object> cuerpo = new LinkedHashMap<>();
+        cuerpo.put("nit", firmador.nit());
+        cuerpo.put("documento", firmado);
+        return llamar(ambiente, "/fesv/contingencia", cuerpo).flatMap(r -> {
+            JsonNode n = arbol(r.cuerpo());
+            if (n == null || texto(n, "estado") == null) return Optional.empty();
+            return Optional.of(new RespuestaEvento(r.estado(), texto(n, "estado"), texto(n, "selloRecibido"),
+                    fecha(texto(n, "fechaHora")), texto(n, "mensaje"), observaciones(n), firmado));
+        });
+    }
+
+    public Optional<RespuestaLote> lote(String ambiente, int version, String idEnvio, List<String> documentosFirmados) {
+        if (!conectado()) return Optional.empty();
+        Map<String, Object> cuerpo = new LinkedHashMap<>();
+        cuerpo.put("ambiente", ambiente);
+        cuerpo.put("idEnvio", idEnvio);
+        cuerpo.put("version", version);
+        cuerpo.put("nitEmisor", firmador.nit());
+        cuerpo.put("documentos", documentosFirmados);
+        return llamar(ambiente, "/fesv/recepcionlote/", cuerpo).flatMap(r -> {
+            JsonNode n = arbol(r.cuerpo());
+            if (n == null || texto(n, "estado") == null) return Optional.empty();
+            return Optional.of(new RespuestaLote(r.estado(), texto(n, "estado"), texto(n, "idEnvio"), texto(n, "codigoLote"),
+                    texto(n, "codigoMsg"), texto(n, "descripcionMsg")));
+        });
+    }
+
+    public Optional<Map<String, RespuestaHacienda>> consultarLote(String ambiente, String codigoLote) {
+        if (!conectado()) return Optional.empty();
+        return llamar(ambiente, "/fesv/recepcion/consultadtelote/" + codigoLote, null).flatMap(r -> {
+            JsonNode n = arbol(r.cuerpo());
+            if (n == null || r.estado() >= 500) return Optional.empty();
+            Map<String, RespuestaHacienda> resultados = new LinkedHashMap<>();
+            for (String lista : List.of("procesados", "rechazados")) {
+                for (JsonNode d : n.path(lista)) {
+                    String codigo = texto(d, "codigoGeneracion");
+                    leer(r.estado(), d.toString(), null).ifPresent(x -> {
+                        if (codigo != null) resultados.put(codigo.toUpperCase(java.util.Locale.ROOT), x);
+                    });
+                }
+            }
+            return Optional.of(resultados);
+        });
+    }
+
+    private record Http(int estado, String cuerpo) {}
+
+    private Optional<Http> llamar(String ambiente, String ruta, Map<String, Object> cuerpo) {
         for (int intento = 0; intento < 2; intento++) {
             Optional<String> token = tokens.token(ambiente);
             if (token.isEmpty()) return Optional.empty();
             try {
-                ResponseEntity<byte[]> r = http.post().uri(tokens.url(ambiente) + ruta)
-                        .header(HttpHeaders.AUTHORIZATION, token.get())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(json.writeValueAsString(cuerpo))
-                        .retrieve()
-                        .onStatus(s -> true, (peticion, respuesta) -> {})
-                        .toEntity(byte[].class);
+                RestClient.RequestHeadersSpec<?> peticion = cuerpo == null
+                        ? http.get().uri(tokens.url(ambiente) + ruta).header(HttpHeaders.AUTHORIZATION, token.get())
+                        : http.post().uri(tokens.url(ambiente) + ruta).header(HttpHeaders.AUTHORIZATION, token.get())
+                                .contentType(MediaType.APPLICATION_JSON).body(json.writeValueAsString(cuerpo));
+                ResponseEntity<byte[]> r = peticion.retrieve().onStatus(s -> true, (p, respuesta) -> {}).toEntity(byte[].class);
                 int estado = r.getStatusCode().value();
                 if ((estado == 401 || estado == 403) && intento == 0) {
                     tokens.olvidar(ambiente);
                     continue;
                 }
-                Optional<RespuestaHacienda> respuesta = leer(estado, r.getBody() == null ? null : new String(r.getBody(), StandardCharsets.UTF_8), firmado);
-                if (respuesta.isEmpty()) log.warn("Hacienda respondió {} sin resultado en {}", estado, ruta);
-                return respuesta;
+                return Optional.of(new Http(estado, r.getBody() == null ? null : new String(r.getBody(), StandardCharsets.UTF_8)));
             } catch (RestClientException e) {
                 log.warn("Hacienda no respondió en {}: {}", ruta, e.getMessage());
                 return Optional.empty();
             }
         }
         return Optional.empty();
+    }
+
+    private Optional<RespuestaHacienda> enviar(String ambiente, String ruta, Map<String, Object> cuerpo, String firmado) {
+        return llamar(ambiente, ruta, cuerpo).flatMap(r -> {
+            Optional<RespuestaHacienda> respuesta = leer(r.estado(), r.cuerpo(), firmado);
+            if (respuesta.isEmpty()) log.warn("Hacienda respondió {} sin resultado en {}", r.estado(), ruta);
+            return respuesta;
+        });
+    }
+
+    private JsonNode arbol(String cuerpo) {
+        if (cuerpo == null || cuerpo.isBlank()) return null;
+        try {
+            return json.readTree(cuerpo);
+        } catch (JacksonException e) {
+            return null;
+        }
+    }
+
+    private static List<String> observaciones(JsonNode r) {
+        List<String> lista = new ArrayList<>();
+        r.path("observaciones").forEach(o -> lista.add(o.asString("")));
+        return lista;
     }
 
     Optional<RespuestaHacienda> leer(int httpStatus, String cuerpo, String firmado) {

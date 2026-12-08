@@ -11,6 +11,7 @@ import com.ligiamanzano.salon.facturacion.repository.DteConsultaRepository.Fila;
 import com.ligiamanzano.salon.security.UsuarioActual;
 import tools.jackson.databind.json.JsonMapper;
 import com.ligiamanzano.salon.facturacion.dto.DtesDTO;
+import com.ligiamanzano.salon.facturacion.dto.EstadoHaciendaDTO;
 import com.ligiamanzano.salon.facturacion.repository.DteConsultaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class DteConsultaService {
 
     private final DteConsultaRepository consultas;
     private final JsonMapper json;
+    private final ContingenciaService contingencias;
 
     public DtesDTO listar(LocalDate fecha, String buscar) {
         String texto = Texto.limpio(buscar);
@@ -50,7 +52,8 @@ public class DteConsultaService {
             dia = fecha == null ? Fechas.hoy() : fecha;
             documentos = consultas.delDia(dia);
         }
-        return new DtesDTO(dia, documentos, consultas.hacienda(), consultas.contingenciaAbierta().orElse(null), consultas.rechazados());
+        EstadoHaciendaDTO estado = contingencias.estado();
+        return new DtesDTO(dia, documentos, estado.hacienda(), estado.contingencia(), consultas.rechazados());
     }
 
     public DteDetalleDTO obtener(int idDte) {

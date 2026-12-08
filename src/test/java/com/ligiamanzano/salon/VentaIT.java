@@ -7,6 +7,7 @@ import com.ligiamanzano.salon.facturacion.firma.FirmadorDte;
 import com.ligiamanzano.salon.facturacion.hacienda.HaciendaClient;
 import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.service.DiasHabiles;
+import com.ligiamanzano.salon.facturacion.service.ContingenciaService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
@@ -38,7 +39,11 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.mockito.ArgumentCaptor;
+
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,6 +68,7 @@ class VentaIT {
     @MockitoBean HaciendaClient hacienda;
     @MockitoBean FirmadorDte firmador;
     @Autowired TransmisionService transmision;
+    @Autowired ContingenciaService contingencias;
 
     String sufijo;
     Authentication sesion;
@@ -1139,31 +1145,107 @@ class VentaIT {
     }
 
     @Test
-    void sinRespuestaQuedaPendienteYElReintentoConsultaAntesDeReenviar() throws Exception {
+    void sinRespuestaPasaAContingenciaYDespuesVanElEventoYElLote() throws Exception {
+        jdbc.sql("update tb_contingencias set f_fin = f_inicio, h_fin = h_inicio where f_fin is null").update();
         when(hacienda.conectado()).thenReturn(true);
         when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString())).thenReturn(Optional.empty());
         String r = cobrar(ventaSencilla())
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.dte.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.dte.estado").value("CONTINGENCIA"))
+                .andExpect(jsonPath("$.dte.selloRecibido").value(nullValue()))
                 .andReturn().getResponse().getContentAsString();
         int idDte = JsonPath.read(r, "$.dte.idDte");
         String codigo = JsonPath.read(r, "$.dte.codigoGeneracion");
+        String numeroControl = JsonPath.read(r, "$.dte.numeroControl");
+        assertEquals("CONTINGENCIA", estadoDte(idDte).get("estado"));
         assertEquals("RECEPCION:-:-:Hacienda no respondió", estadoDte(idDte).get("historial"));
+        String jsonDte = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idDte).query(String.class).single();
+        assertEquals("", EsquemasDte.errores(jsonDte));
+        assertEquals(2, (int) JsonPath.read(jsonDte, "$.identificacion.tipoModelo"));
+        assertEquals(2, (int) JsonPath.read(jsonDte, "$.identificacion.tipoOperacion"));
+        assertEquals(1, (int) JsonPath.read(jsonDte, "$.identificacion.tipoContingencia"));
+        Map<String, Object> c = jdbc.sql("""
+                        select c.id_contingencia, c.f_fin, c.estado, c.nombre_responsable, c.num_doc_responsable
+                          from tb_contingencias c join tb_dtes d on d.id_contingencia = c.id_contingencia where d.id_dte = :d
+                        """).param("d", idDte).query().singleRow();
+        assertEquals(null, c.get("f_fin"));
+        assertEquals("PENDIENTE", c.get("estado"));
+        assertEquals(1L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'CONTINGENCIA' and entidad_id = :n",
+                "n", numeroControl));
 
-        transmision.reintentarPendientes();
-        assertEquals(1L, ((Number) estadoDte(idDte).get("intentos")).longValue());
+        String r2 = cobrar(ventaSencilla())
+                .andExpect(jsonPath("$.dte.estado").value("CONTINGENCIA"))
+                .andReturn().getResponse().getContentAsString();
+        int idDte2 = JsonPath.read(r2, "$.dte.idDte");
+        String codigo2 = JsonPath.read(r2, "$.dte.codigoGeneracion");
+        verify(hacienda, times(1)).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
+        assertEquals(1L, contar("select count(distinct id_contingencia) from tb_dtes where id_dte in (:a, :b)", "a", idDte, "b", idDte2));
 
-        jdbc.sql("update tb_dtes_transmisiones set enviado_en = now() - interval '5 minutes' where id_dte = :d").param("d", idDte).update();
-        String sello = "2026YALLEGABA" + "0".repeat(27);
-        when(hacienda.consultar(anyString(), anyString(), anyString())).thenReturn(Optional.of(procesado(sello)));
-        when(firmador.firmar(anyString())).thenReturn("firma.repetida");
-        transmision.reintentarPendientes();
+        when(hacienda.enLinea(anyString())).thenReturn(true);
+        when(firmador.firmar(anyString())).thenAnswer(i -> "firmado." + Integer.toHexString(i.getArgument(0, String.class).hashCode()));
+        ArgumentCaptor<String> evento = ArgumentCaptor.forClass(String.class);
+        when(hacienda.contingencia(anyString(), evento.capture())).thenReturn(Optional.of(new HaciendaClient.RespuestaEvento(
+                200, "RECIBIDO", "2026EVENTO" + "0".repeat(30), OffsetDateTime.now(), "EVENTO RECIBIDO", List.of(), "evento.firmado")));
+        String codigoLote = UUID.randomUUID().toString().toUpperCase();
+        when(hacienda.lote(anyString(), anyInt(), anyString(), anyList())).thenReturn(Optional.of(
+                new HaciendaClient.RespuestaLote(200, "RECIBIDO", "ENVIO", codigoLote, "001", "LOTE RECIBIDO")));
+        contingencias.procesar(true);
+
+        String jsonEvento = evento.getAllValues().stream().filter(e -> e.contains(codigo)).findFirst().orElseThrow();
+        assertEquals("", EsquemasDte.erroresDeContingencia(jsonEvento));
+        List<String> codigos = JsonPath.read(jsonEvento, "$.detalleDTE[*].codigoGeneracion");
+        assertEquals(List.of(codigo, codigo2), codigos);
+        Map<String, Object> c2 = jdbc.sql("select estado, f_fin from tb_contingencias where id_contingencia = :c")
+                .param("c", c.get("id_contingencia")).query().singleRow();
+        assertEquals("RECIBIDO", c2.get("estado"));
+        assertEquals(true, c2.get("f_fin") != null);
+        assertEquals("RECEPCION:-:-:Hacienda no respondió,LOTE:200:RECIBIDO:-", estadoDte(idDte).get("historial"));
+        assertEquals("CONTINGENCIA", estadoDte(idDte).get("estado"));
+
+        String sello = "2026LOTE" + "0".repeat(32);
+        when(hacienda.consultarLote(anyString(), eq(codigoLote))).thenReturn(Optional.of(Map.of(
+                codigo, procesado(sello), codigo2, rechazado("NO VÁLIDO", "Campo de prueba"))));
+        contingencias.procesar(false);
         Map<String, Object> d = estadoDte(idDte);
         assertEquals("PROCESADO", d.get("estado"));
-        assertEquals("firma.repetida", d.get("dte_firmado"));
-        assertEquals("RECEPCION:-:-:Hacienda no respondió,CONSULTA:200:PROCESADO:-", d.get("historial"));
-        verify(hacienda).consultar(anyString(), org.mockito.ArgumentMatchers.eq("01"), org.mockito.ArgumentMatchers.eq(codigo));
-        verify(hacienda, times(1)).recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString());
+        assertEquals(sello, String.valueOf(d.get("sello_recibido")).trim());
+        assertEquals(true, String.valueOf(d.get("dte_firmado")).startsWith("firmado."));
+        assertEquals("RECEPCION:-:-:Hacienda no respondió,LOTE:200:RECIBIDO:-,CONSULTA:200:PROCESADO:-", d.get("historial"));
+        assertEquals("RECHAZADO", estadoDte(idDte2).get("estado"));
+    }
+
+    @Test
+    void siHaciendaYaTeniaElDocumentoNoVaEnElEvento() throws Exception {
+        jdbc.sql("update tb_contingencias set f_fin = f_inicio, h_fin = h_inicio where f_fin is null").update();
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString())).thenReturn(Optional.empty());
+        String r = cobrar(ventaSencilla()).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        String sello = "2026YALLEGABA" + "0".repeat(27);
+        when(hacienda.enLinea(anyString())).thenReturn(true);
+        when(hacienda.consultar(anyString(), eq("01"), eq(JsonPath.read(r, "$.dte.codigoGeneracion")))).thenReturn(Optional.of(procesado(sello)));
+        when(firmador.firmar(anyString())).thenReturn("firma.normal");
+        contingencias.procesar(false);
+        Map<String, Object> d = estadoDte(idDte);
+        assertEquals("PROCESADO", d.get("estado"));
+        assertEquals("firma.normal", d.get("dte_firmado"));
+        String jsonDte = jdbc.sql("select json_dte::text from tb_dtes where id_dte = :d").param("d", idDte).query(String.class).single();
+        assertEquals(1, (int) JsonPath.read(jsonDte, "$.identificacion.tipoModelo"));
+        assertEquals(null, (Object) JsonPath.read(jsonDte, "$.identificacion.tipoContingencia"));
+        verify(hacienda, never()).contingencia(anyString(), anyString());
+    }
+
+    @Test
+    void elReintentoManualDevuelveElEstadoDeHacienda() throws Exception {
+        when(hacienda.conectado()).thenReturn(false);
+        mvc.perform(post("/api/contingencia/reintentar").with(authentication(sesion)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hacienda").exists());
+        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
+        mvc.perform(post("/api/contingencia/reintentar").with(authentication(contador)))
+                .andExpect(status().isForbidden());
     }
 
     @Test

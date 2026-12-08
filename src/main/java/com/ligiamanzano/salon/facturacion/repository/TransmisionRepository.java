@@ -11,8 +11,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class TransmisionRepository {
 
-    public static final int REINTENTOS_MAXIMOS = 12;
-
     public record Pendiente(int idDte, String tipoDte, int version, String ambiente, String codigoGeneracion,
                             String numeroControl, String json) {}
 
@@ -42,28 +40,17 @@ public class TransmisionRepository {
                 .update();
     }
 
-    public boolean yaSeIntento(int idDte) {
-        return jdbc.sql("select exists (select 1 from tb_dtes_transmisiones where id_dte = :dte)")
-                .param("dte", idDte).query(Boolean.class).single();
-    }
-
-    public List<Integer> porReintentar() {
+    public List<Integer> olvidados() {
         return jdbc.sql("""
                         select d.id_dte
                           from tb_dtes d
-                          join lateral (select count(*) as intentos, max(t.enviado_en) as ultimo,
-                                               bool_and(t.http_status is null) as sin_respuesta
-                                          from tb_dtes_transmisiones t
-                                         where t.id_dte = d.id_dte) t on true
                          where d.estado = 'PENDIENTE'
-                           and t.intentos between 1 and :maximo
-                           and t.sin_respuesta
-                           and t.ultimo < now() - interval '4 minutes'
-                           and t.ultimo > now() - interval '24 hours'
+                           and (d.fec_emi + d.hor_emi) at time zone 'America/El_Salvador' between now() - interval '24 hours'
+                                                                                              and now() - interval '3 minutes'
+                           and not exists (select 1 from tb_dtes_transmisiones t where t.id_dte = d.id_dte and t.http_status is not null)
                          order by d.id_dte
                          limit 50
                         """)
-                .param("maximo", REINTENTOS_MAXIMOS)
                 .query(Integer.class)
                 .list();
     }

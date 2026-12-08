@@ -1,7 +1,7 @@
 package com.ligiamanzano.salon.ventas.controller;
 
-import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
+import com.ligiamanzano.salon.facturacion.service.TransmisionService.Resultado;
 import com.ligiamanzano.salon.security.Permisos;
 import com.ligiamanzano.salon.ventas.dto.DteVentaDTO;
 import com.ligiamanzano.salon.ventas.dto.VentaDTO;
@@ -34,11 +34,10 @@ public class VentaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 
-    private static VentaDTO conRespuesta(VentaDTO v, RespuestaHacienda r) {
+    private static VentaDTO conRespuesta(VentaDTO v, Resultado r) {
         DteVentaDTO d = v.dte();
-        String estado = r.procesado() ? RespuestaHacienda.PROCESADO : RespuestaHacienda.RECHAZADO;
         return new VentaDTO(v.idVenta(), v.tipoDte(), v.subtotalSinIva(), v.iva(), v.descuento(), v.total(), v.cambio(),
-                new DteVentaDTO(d.idDte(), d.tipoDte(), d.numeroControl(), d.codigoGeneracion(), estado,
-                        r.procesado() ? r.selloRecibido() : null, d.fecEmi(), d.horEmi()));
+                new DteVentaDTO(d.idDte(), d.tipoDte(), d.numeroControl(), d.codigoGeneracion(), r.estado(),
+                        r.selloRecibido(), d.fecEmi(), d.horEmi()));
     }
 }

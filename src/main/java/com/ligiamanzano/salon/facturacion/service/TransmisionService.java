@@ -1,7 +1,6 @@
 package com.ligiamanzano.salon.facturacion.service;
 
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
-import com.ligiamanzano.salon.facturacion.firma.FirmadorDte;
 import com.ligiamanzano.salon.facturacion.hacienda.HaciendaClient;
 import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.repository.InvalidacionRepository;
@@ -21,29 +20,32 @@ import java.util.Optional;
 @Service
 public class TransmisionService {
 
+    public static final String CONTINGENCIA = "CONTINGENCIA";
     private static final String ENTIDAD = "DTE";
 
+    public record Resultado(String estado, String selloRecibido) {}
+
     private final HaciendaClient hacienda;
-    private final FirmadorDte firmador;
     private final TransmisionRepository repo;
     private final InvalidacionRepository resultados;
+    private final ContingenciaService contingencias;
     private final BitacoraService bitacora;
     private final JsonMapper json;
     private final TransactionTemplate tx;
 
-    public TransmisionService(HaciendaClient hacienda, FirmadorDte firmador, TransmisionRepository repo,
-                              InvalidacionRepository resultados, BitacoraService bitacora, JsonMapper json,
+    public TransmisionService(HaciendaClient hacienda, TransmisionRepository repo, InvalidacionRepository resultados,
+                              ContingenciaService contingencias, BitacoraService bitacora, JsonMapper json,
                               PlatformTransactionManager transacciones) {
         this.hacienda = hacienda;
-        this.firmador = firmador;
         this.repo = repo;
         this.resultados = resultados;
+        this.contingencias = contingencias;
         this.bitacora = bitacora;
         this.json = json;
         this.tx = new TransactionTemplate(transacciones);
     }
 
-    public Optional<RespuestaHacienda> transmitir(int idDte) {
+    public Optional<Resultado> transmitir(int idDte) {
         if (!hacienda.conectado()) return Optional.empty();
         try {
             return tx.execute(s -> enviar(idDte));
@@ -53,47 +55,39 @@ public class TransmisionService {
         }
     }
 
-    public int reintentarPendientes() {
-        if (!hacienda.conectado()) return 0;
-        int procesados = 0;
-        for (int idDte : repo.porReintentar()) {
-            if (transmitir(idDte).isPresent()) procesados++;
+    public void transmitirOlvidados() {
+        if (!hacienda.conectado()) return;
+        for (int idDte : repo.olvidados()) {
+            transmitir(idDte);
         }
-        return procesados;
     }
 
-    private Optional<RespuestaHacienda> enviar(int idDte) {
+    private Optional<Resultado> enviar(int idDte) {
         Optional<Pendiente> bloqueado = repo.bloquearPendiente(idDte);
         if (bloqueado.isEmpty()) return Optional.empty();
         Pendiente d = bloqueado.get();
-        String servicio = "RECEPCION";
-        Optional<RespuestaHacienda> respuesta = Optional.empty();
-        if (repo.yaSeIntento(idDte)) {
-            respuesta = hacienda.consultar(d.ambiente(), d.tipoDte(), d.codigoGeneracion())
-                    .filter(RespuestaHacienda::procesado)
-                    .map(r -> conFirma(r, firmador.firmar(d.json())));
-            if (respuesta.isPresent()) servicio = "CONSULTA";
-        }
-        if (respuesta.isEmpty()) {
-            respuesta = hacienda.recibirDte(d.ambiente(), d.tipoDte(), d.version(), d.codigoGeneracion(), d.json());
-        }
+        if (contingencias.saltarIntento()) return Optional.of(aContingencia(d));
+        Optional<RespuestaHacienda> respuesta = hacienda.recibirDte(d.ambiente(), d.tipoDte(), d.version(), d.codigoGeneracion(), d.json());
         if (respuesta.isEmpty()) {
             repo.registrarSinRespuesta(idDte, "Hacienda no respondió");
-            return Optional.empty();
+            return Optional.of(aContingencia(d));
         }
         RespuestaHacienda r = respuesta.get();
-        resultados.registrarTransmision(idDte, null, servicio, r,
+        resultados.registrarTransmision(idDte, null, "RECEPCION", r,
                 json.writeValueAsString(r.observaciones() == null ? List.of() : r.observaciones()));
         resultados.resultadoDte(idDte, r);
         bitacora.registrarSinSesion(null, BitacoraService.HACIENDA, r.procesado() ? "ACEPTADO" : "RECHAZADO", ENTIDAD,
                 d.numeroControl(), r.procesado()
                         ? "Hacienda aceptó el documento " + d.numeroControl()
                         : "Hacienda rechazó el documento " + d.numeroControl() + ": " + Objects.toString(r.descripcionMsg(), "sin motivo"));
-        return respuesta;
+        contingencias.cerrarSiAbierta();
+        return Optional.of(r.procesado()
+                ? new Resultado(RespuestaHacienda.PROCESADO, r.selloRecibido())
+                : new Resultado(RespuestaHacienda.RECHAZADO, null));
     }
 
-    private static RespuestaHacienda conFirma(RespuestaHacienda r, String firmado) {
-        return new RespuestaHacienda(r.httpStatus(), r.estado(), r.selloRecibido(), r.fhProcesamiento(), r.clasificaMsg(),
-                r.codigoMsg(), r.descripcionMsg(), r.observaciones(), firmado);
+    private Resultado aContingencia(Pendiente d) {
+        contingencias.pasarAContingencia(d.idDte(), d.numeroControl(), d.json());
+        return new Resultado(CONTINGENCIA, null);
     }
 }

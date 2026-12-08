@@ -1,5 +1,6 @@
 package com.ligiamanzano.salon.facturacion.job;
 
+import com.ligiamanzano.salon.facturacion.service.ContingenciaService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,12 +15,13 @@ import org.springframework.stereotype.Component;
 public class ReintentoDteJob {
 
     private final TransmisionService transmision;
+    private final ContingenciaService contingencias;
 
     @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT5M")
     public void reintentar() {
         try {
-            int procesados = transmision.reintentarPendientes();
-            if (procesados > 0) log.info("Reintento de DTE: {} con respuesta de Hacienda", procesados);
+            transmision.transmitirOlvidados();
+            contingencias.procesar(false);
         } catch (RuntimeException e) {
             log.error("Falló el reintento de DTE: {}", e.getMessage());
         }
