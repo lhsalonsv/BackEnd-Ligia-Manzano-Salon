@@ -1,5 +1,6 @@
 package com.ligiamanzano.salon.ventas.controller;
 
+import com.ligiamanzano.salon.facturacion.service.CorreoDteService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService.Resultado;
 import com.ligiamanzano.salon.security.Permisos;
@@ -24,6 +25,7 @@ public class VentaController {
 
     private final VentaService service;
     private final TransmisionService transmision;
+    private final CorreoDteService correos;
 
     @PostMapping
     public ResponseEntity<VentaDTO> cobrar(@RequestBody VentaRequest dto) {
@@ -31,6 +33,7 @@ public class VentaController {
         VentaDTO respuesta = transmision.transmitir(venta.dte().idDte())
                 .map(r -> conRespuesta(venta, r))
                 .orElse(venta);
+        correos.enviarAlEmitir(venta.dte().idDte());
         return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 

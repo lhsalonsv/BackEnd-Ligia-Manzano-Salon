@@ -3,11 +3,14 @@ package com.ligiamanzano.salon;
 import com.jayway.jsonpath.JsonPath;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.facturacion.EsquemasDte;
+import com.ligiamanzano.salon.facturacion.correo.EnvioCorreo;
 import com.ligiamanzano.salon.facturacion.firma.FirmadorDte;
 import com.ligiamanzano.salon.facturacion.hacienda.HaciendaClient;
 import com.ligiamanzano.salon.facturacion.hacienda.RespuestaHacienda;
 import com.ligiamanzano.salon.facturacion.service.DiasHabiles;
 import com.ligiamanzano.salon.facturacion.service.ContingenciaService;
+import com.ligiamanzano.salon.facturacion.service.DteConsultaService;
+import com.ligiamanzano.salon.facturacion.service.DtePdfService;
 import com.ligiamanzano.salon.facturacion.service.TransmisionService;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
@@ -67,6 +70,9 @@ class VentaIT {
     @Autowired EntityManager em;
     @MockitoBean HaciendaClient hacienda;
     @MockitoBean FirmadorDte firmador;
+    @MockitoBean EnvioCorreo envio;
+    @Autowired DtePdfService pdfs;
+    @Autowired DteConsultaService dteConsulta;
     @Autowired TransmisionService transmision;
     @Autowired ContingenciaService contingencias;
 
@@ -1327,6 +1333,84 @@ class VentaIT {
         assertEquals("876543210", JsonPath.read(json, "$.receptor.numDocumento"));
         assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_tipo_documento = '36' and receptor_num_documento = '876543210'",
                 "d", idDte));
+    }
+
+    ResultActions correo(int idDte, Authentication quien, String json) throws Exception {
+        return mvc.perform(post("/api/dtes/" + idDte + "/correo").with(authentication(quien))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void elDocumentoSeMandaPorCorreoConElPdfYElJson() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        String sello = "2026CORREO" + "0".repeat(30);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(procesado(sello)))
+                .thenReturn(Optional.of(rechazado("NO VÁLIDO", "Campo de prueba")));
+        String r = cobrar(ventaSencilla()).andExpect(jsonPath("$.dte.estado").value("PROCESADO")).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        String numeroControl = JsonPath.read(r, "$.dte.numeroControl");
+        String codigo = JsonPath.read(r, "$.dte.codigoGeneracion");
+
+        correo(idDte, sesion, "{\"correo\": null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.correo").value("Escribe el correo."));
+        correo(idDte, sesion, "{\"correo\": \"no-es-correo\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.correo").value("Ese correo no es válido."));
+        correo(idDte, sesion, "{\"correo\": \"ana@ejemplo.com\"}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("CORREO_NO_DISPONIBLE"));
+        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
+        correo(idDte, contador, "{}").andExpect(status().isForbidden());
+
+        when(envio.disponible()).thenReturn(true);
+        org.mockito.Mockito.doThrow(new IllegalStateException("caído")).when(envio)
+                .enviar(anyString(), anyString(), anyString(), anyString(), anyList());
+        correo(idDte, sesion, "{\"correo\": \"ana@ejemplo.com\"}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("CORREO_NO_DISPONIBLE"));
+        assertEquals(0L, contar("select count(*) from tb_dtes where id_dte = :d and correo_enviado_en is not null", "d", idDte));
+
+        org.mockito.Mockito.reset(envio);
+        when(envio.disponible()).thenReturn(true);
+        correo(idDte, sesion, "{\"correo\": \"ana@ejemplo.com\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correo").value("ana@ejemplo.com"))
+                .andExpect(jsonPath("$.correoEnviadoEn").isNotEmpty());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EnvioCorreo.Adjunto>> adjuntos = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+        verify(envio).enviar(eq("ana@ejemplo.com"), anyString(), org.mockito.ArgumentMatchers.contains(numeroControl), texto.capture(),
+                adjuntos.capture());
+        assertEquals(true, texto.getValue().contains("consultaPublica?ambiente="));
+        assertEquals(true, texto.getValue().contains(sello));
+        EnvioCorreo.Adjunto pdf = adjuntos.getValue().get(0);
+        EnvioCorreo.Adjunto json = adjuntos.getValue().get(1);
+        assertEquals(numeroControl + ".pdf", pdf.nombre());
+        assertEquals("%PDF", new String(pdf.contenido(), 0, 4, java.nio.charset.StandardCharsets.ISO_8859_1));
+        assertEquals(codigo + ".json", json.nombre());
+        String entregado = new String(json.contenido(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(codigo, JsonPath.read(entregado, "$.identificacion.codigoGeneracion"));
+        assertEquals(sello, JsonPath.read(entregado, "$.selloRecibido"));
+        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and correo_enviado_en is not null", "d", idDte));
+
+        String rechazada = cobrar(ventaSencilla()).andExpect(jsonPath("$.dte.estado").value("RECHAZADO")).andReturn().getResponse().getContentAsString();
+        correo(JsonPath.read(rechazada, "$.dte.idDte"), sesion, "{\"correo\": \"ana@ejemplo.com\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+    }
+
+    @Test
+    void elPdfDelCreditoFiscalSeArma() throws Exception {
+        String r = cobrar(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int idDte = JsonPath.read(r, "$.dte.idDte");
+        byte[] pdf = pdfs.generar(dteConsulta.obtener(idDte), Map.of((short) 59, "Unidad"));
+        assertEquals("%PDF", new String(pdf, 0, 4, java.nio.charset.StandardCharsets.ISO_8859_1));
+        assertEquals(true, pdf.length > 2000);
     }
 
     @Test

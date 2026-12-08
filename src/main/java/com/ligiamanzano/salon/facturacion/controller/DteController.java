@@ -1,10 +1,13 @@
 package com.ligiamanzano.salon.facturacion.controller;
 
+import com.ligiamanzano.salon.facturacion.dto.CorreoEnviadoDTO;
+import com.ligiamanzano.salon.facturacion.dto.CorreoRequest;
 import com.ligiamanzano.salon.facturacion.dto.DteDetalleDTO;
 import com.ligiamanzano.salon.facturacion.dto.DtesDTO;
 import com.ligiamanzano.salon.facturacion.dto.InvalidacionRequest;
 import com.ligiamanzano.salon.facturacion.dto.NotaCreditoRequest;
 import com.ligiamanzano.salon.facturacion.dto.ReenvioRequest;
+import com.ligiamanzano.salon.facturacion.service.CorreoDteService;
 import com.ligiamanzano.salon.facturacion.service.DteConsultaService;
 import com.ligiamanzano.salon.facturacion.service.InvalidacionService;
 import com.ligiamanzano.salon.facturacion.service.NotaCreditoService;
@@ -37,6 +40,7 @@ public class DteController {
     private final InvalidacionService invalidaciones;
     private final TransmisionService transmision;
     private final ReenvioService reenvios;
+    private final CorreoDteService correos;
 
     @GetMapping
     public DtesDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -60,6 +64,7 @@ public class DteController {
     public ResponseEntity<DteDetalleDTO> notaCredito(@PathVariable int id, @RequestBody NotaCreditoRequest dto) {
         DteDetalleDTO nc = notasCredito.emitir(id, dto);
         DteDetalleDTO respuesta = transmision.transmitir(nc.idDte()).isPresent() ? service.obtener(nc.idDte()) : nc;
+        correos.enviarAlEmitir(nc.idDte());
         return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 
@@ -67,6 +72,13 @@ public class DteController {
     @PreAuthorize(Permisos.CAJA)
     public DteDetalleDTO reenviar(@PathVariable int id, @RequestBody(required = false) ReenvioRequest dto) {
         transmision.transmitir(reenvios.corregir(id, dto));
+        correos.enviarAlEmitir(id);
         return service.obtener(id);
+    }
+
+    @PostMapping("/{id}/correo")
+    @PreAuthorize(Permisos.CAJA)
+    public CorreoEnviadoDTO correo(@PathVariable int id, @RequestBody(required = false) CorreoRequest dto) {
+        return correos.enviar(id, dto);
     }
 }
