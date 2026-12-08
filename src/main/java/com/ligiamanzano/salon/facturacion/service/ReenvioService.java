@@ -11,6 +11,7 @@ import com.ligiamanzano.salon.facturacion.dto.ReenvioRequest;
 import com.ligiamanzano.salon.facturacion.repository.DteConsultaRepository;
 import com.ligiamanzano.salon.facturacion.repository.ReenvioRepository;
 import com.ligiamanzano.salon.facturacion.repository.ReenvioRepository.ParaReenviar;
+import com.ligiamanzano.salon.ventas.repository.VentaConsultaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import java.util.regex.Pattern;
 public class ReenvioService {
 
     private static final String FACTURA = "01";
+    private static final String CREDITO_FISCAL = "03";
     private static final String DUI = "13";
     private static final String NIT = "36";
     private static final Set<String> TIPOS_FACTURA = Set.of(NIT, DUI, "02", "03", "37");
@@ -41,6 +43,8 @@ public class ReenvioService {
     private final BitacoraService bitacora;
     private final JsonMapper json;
     private final DocumentoReceptor documentos;
+    private final DteService dtes;
+    private final VentaConsultaRepository ventas;
 
     @Transactional
     public int corregir(int idDte, ReenvioRequest dto) {
@@ -54,7 +58,9 @@ public class ReenvioService {
                     throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlalo y emite uno nuevo.", "ESTADO_INVALIDO", null);
                 });
         ReenvioRequest.Receptor r = dto == null ? null : dto.receptor();
-        if (r == null) {
+        if (r == null && CREDITO_FISCAL.equals(d.tipoDte()) && d.idCliente() != null) {
+            releerCliente(d);
+        } else if (r == null) {
             repo.volverAPendiente(idDte);
         } else {
             boolean factura = FACTURA.equals(d.tipoDte());
@@ -75,11 +81,27 @@ public class ReenvioService {
             } else {
                 receptor.put("nit", numeroEnviado);
             }
-            repo.corregir(idDte, json.writeValueAsString(raiz), tipoEnviado, numeroEnviado, nombre, correo);
+            repo.corregir(idDte, json.writeValueAsString(raiz), tipoEnviado, numeroEnviado, null, nombre, correo);
         }
         bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
                 "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());
         return idDte;
+    }
+
+    private void releerCliente(ParaReenviar d) {
+        VentaConsultaRepository.Cliente cliente = ventas.cliente(d.idCliente()).orElseThrow();
+        String problema = cliente.documentoInvalido() != null
+                ? "El " + cliente.documentoInvalido() + " de " + cliente.nombre() + " no existe: corríjalo en Clientes antes de reenviar."
+                : cliente.faltanParaCredito().isEmpty() ? null
+                : cliente.nombre() + " no tiene " + Texto.enumerar(cliente.faltanParaCredito()) + ": complételos en Clientes.";
+        if (problema != null) {
+            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", Map.of("cliente", problema));
+        }
+        Map<String, Object> receptor = dtes.receptorCreditoDe(d.idCliente()).orElseThrow();
+        ObjectNode raiz = (ObjectNode) json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(d.json());
+        raiz.set("receptor", json.valueToTree(receptor));
+        repo.corregir(d.idDte(), json.writeValueAsString(raiz), null, (String) receptor.get("nit"), (String) receptor.get("nrc"),
+                (String) receptor.get("nombre"), (String) receptor.get("correo"));
     }
 
     private void validar(boolean factura, String nombre, String tipo, String numero, String correo) {

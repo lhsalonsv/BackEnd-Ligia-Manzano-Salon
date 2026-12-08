@@ -385,6 +385,21 @@ class EspecialidadesYCategoriasIT {
     }
 
     @Test
+    @WithMockUser(roles = "ADMINISTRADOR")
+    void losMensajesDelPrecio() throws Exception {
+        String cuerpo = """
+                { "codigo": null, "nombreServicio": "Precio %s", "idEspecialidad": 1, "descripcion": null,
+                  "duracionMin": 30, "precio": %s, "precioDesde": false }
+                """;
+        mvc.perform(post("/api/servicios").contentType(MediaType.APPLICATION_JSON).content(cuerpo.formatted(sufijo, "-1")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.precio").value("No puede ser negativo"));
+        mvc.perform(post("/api/servicios").contentType(MediaType.APPLICATION_JSON).content(cuerpo.formatted(sufijo, "10.555")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.precio").value("Hasta 2 decimales"));
+    }
+
+    @Test
     @WithMockUser(roles = "RECEPCIONISTA")
     void recepcionNoAgrega() throws Exception {
         crear("/api/especialidades", "nombreEspecialidad", "No " + sufijo).andExpect(status().isForbidden());

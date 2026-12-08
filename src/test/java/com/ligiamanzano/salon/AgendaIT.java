@@ -1,6 +1,7 @@
 package com.ligiamanzano.salon;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -256,6 +258,9 @@ class AgendaIT {
         enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, "2099-03-08T09:00:00-06:00", "2099-03-08T10:00:00-06:00")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.inicio-0").value("El salón cierra ese día."));
+        enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, "2020-01-06T09:00:00-06:00", "2020-01-06T10:00:00-06:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.inicio-0").value("La cita no puede quedar en un día que ya pasó."));
         enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, null, lunes("07:00"), lunes("08:00"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.inicio-0").value("Fuera del horario del salón (8:00 a 18:00)."));
@@ -300,6 +305,15 @@ class AgendaIT {
                 .andExpect(status().isNotFound());
     }
 
+    void moverA(int idCita, String desde, LocalDate dia) {
+        jdbc.sql("""
+                update tb_cita_servicios
+                   set inicio = inicio + (cast(:dia as date) - cast(:desde as date)) * interval '1 day',
+                       fin = fin + (cast(:dia as date) - cast(:desde as date)) * interval '1 day'
+                 where id_cita = :c
+                """).param("dia", dia.toString()).param("desde", desde).param("c", idCita).update();
+    }
+
     ResultActions estado(int id, String estado) throws Exception {
         return enviar(patch("/api/citas/" + id + "/estado"), estado == null ? "{ }" : "{ \"estado\": \"" + estado + "\" }");
     }
@@ -318,6 +332,10 @@ class AgendaIT {
     @Test
     void cambiarElEstadoDeUnaCita() throws Exception {
         estado(idCita, "EN_CURSO")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("Solo se marca que llegó el mismo día de la cita (02/03/2099)."));
+        moverA(idCita, LUNES, Fechas.hoy());
+        estado(idCita, "EN_CURSO")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("EN_CURSO"));
         estado(idCita, "NO_VINO")
@@ -333,6 +351,10 @@ class AgendaIT {
         enviar(post("/api/citas"), cuerpo(null, tramo(idServicio, idKarla, lunes("09:00"), lunes("10:30"))))
                 .andExpect(status().isCreated());
 
+        estado(idOtroDia, "NO_VINO")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("La cita es el 03/03/2099: todavía no se puede marcar que no vino."));
+        moverA(idOtroDia, "2099-03-03", Fechas.hoy().minusDays(1));
         estado(idOtroDia, "NO_VINO")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("NO_VINO"));

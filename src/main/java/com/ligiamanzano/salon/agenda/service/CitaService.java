@@ -16,6 +16,7 @@ import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
+import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.service.ConfiguracionService;
 import com.ligiamanzano.salon.security.UsuarioActual;
@@ -121,6 +122,7 @@ public class CitaService {
             throw new ConflictoException("La cita está " + NOMBRES_ESTADO.get(antes) + ": no se puede cambiar a "
                     + NOMBRES_ESTADO.get(nuevo) + ".", "ESTADO_INVALIDO", null);
         }
+        revisarDia(nuevo, obtener(idCita).inicio().toLocalDate());
         c.setEstado(nuevo);
         repo.saveAndFlush(c);
         CitaDTO cita = obtener(idCita);
@@ -132,6 +134,18 @@ public class CitaService {
         bitacora.registrarCambios(BitacoraService.AGENDA, CitaEntity.CANCELADA.equals(nuevo) ? "CANCELAR" : "EDITAR",
                 ENTIDAD, idCita, descripcion, Map.of("estado", antes), Map.of("estado", nuevo));
         return cita;
+    }
+
+    private static void revisarDia(String nuevo, LocalDate dia) {
+        LocalDate hoy = Fechas.hoy();
+        if (CitaEntity.EN_CURSO.equals(nuevo) && !dia.equals(hoy)) {
+            throw new ConflictoException("Solo se marca que llegó el mismo día de la cita (" + dia.format(DIA) + ").",
+                    "ESTADO_INVALIDO", null);
+        }
+        if (CitaEntity.NO_VINO.equals(nuevo) && dia.isAfter(hoy)) {
+            throw new ConflictoException("La cita es el " + dia.format(DIA) + ": todavía no se puede marcar que no vino.",
+                    "ESTADO_INVALIDO", null);
+        }
     }
 
     public void revisarParaCobro(int idCita) {

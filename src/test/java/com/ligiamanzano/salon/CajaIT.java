@@ -109,6 +109,9 @@ class CajaIT {
         enviar(post("/api/cajas"), "{ \"fondoInicial\": -1 }")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.fondoInicial").value("No puede ser negativo"));
+        enviar(post("/api/cajas"), "{ \"fondoInicial\": 99999999 }")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fondoInicial").value("El fondo inicial no puede pasar de $2,000.00"));
 
         int idCaja = JsonPath.read(enviar(post("/api/cajas"), "{ \"fondoInicial\": 50 }")
                 .andDo(print())

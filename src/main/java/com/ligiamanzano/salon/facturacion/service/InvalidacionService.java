@@ -195,7 +195,7 @@ public class InvalidacionService {
     private void revisarClienteReemplazo(Documento d, Integer idCliente, Map<String, String> campos) {
         boolean credito = DteService.CREDITO_FISCAL.equals(d.tipoDte());
         if (Objects.equals(idCliente, d.idCliente())) {
-            campos.put("cliente", "El reemplazo tiene que ser otra clienta.");
+            campos.put("cliente", idCliente == null ? "Elija la clienta correcta." : "El reemplazo tiene que ser otra clienta.");
             return;
         }
         if (idCliente == null) {
