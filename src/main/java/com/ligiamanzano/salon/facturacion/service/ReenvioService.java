@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 public class ReenvioService {
 
     private static final String FACTURA = "01";
-    private static final String CREDITO_FISCAL = "03";
+    private static final Set<String> RELEEN_LA_FICHA = Set.of(DteService.CREDITO_FISCAL, DteService.NOTA_CREDITO);
     private static final String DUI = "13";
     private static final String NIT = "36";
     private static final Set<String> TIPOS_FACTURA = Set.of(NIT, DUI, "02", "03", "37");
@@ -58,7 +58,7 @@ public class ReenvioService {
                     throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlelo y emita uno nuevo.", "ESTADO_INVALIDO", null);
                 });
         ReenvioRequest.Receptor r = dto == null ? null : dto.receptor();
-        if (r == null && CREDITO_FISCAL.equals(d.tipoDte()) && d.idCliente() != null) {
+        if (r == null && RELEEN_LA_FICHA.contains(d.tipoDte()) && d.idCliente() != null) {
             releerCliente(d);
         } else if (r == null) {
             repo.volverAPendiente(idDte);
@@ -97,10 +97,13 @@ public class ReenvioService {
         if (problema != null) {
             throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS", Map.of("cliente", problema));
         }
-        Map<String, Object> receptor = dtes.receptorCreditoDe(d.idCliente()).orElseThrow();
+        boolean nota = DteService.NOTA_CREDITO.equals(d.tipoDte());
+        Map<String, Object> receptor = (nota ? dtes.receptorNotaCreditoDe(d.idCliente()) : dtes.receptorCreditoDe(d.idCliente()))
+                .orElseThrow();
         ObjectNode raiz = (ObjectNode) json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(d.json());
         raiz.set("receptor", json.valueToTree(receptor));
-        repo.corregir(d.idDte(), json.writeValueAsString(raiz), null, (String) receptor.get("nit"), (String) receptor.get("nrc"),
+        repo.corregir(d.idDte(), json.writeValueAsString(raiz), nota ? NIT : null,
+                (String) receptor.get(nota ? "numDocumento" : "nit"), (String) receptor.get("nrc"),
                 (String) receptor.get("nombre"), (String) receptor.get("correo"));
     }
 

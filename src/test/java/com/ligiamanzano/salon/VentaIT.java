@@ -1357,6 +1357,37 @@ class VentaIT {
     }
 
     @Test
+    void unaNotaDeCreditoRechazadaSeReenviaConLaFichaCorregida() throws Exception {
+        int idCcf = cobrarYDarElDte(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)));
+        sellar(idCcf);
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("[receptor.numDocumento] VALOR NO VALIDO", "Campo #/receptor/numDocumento")))
+                .thenReturn(Optional.of(procesado("2026NCREENVIADA" + "0".repeat(25))));
+        int idNc = JsonPath.read(notaCredito(idCcf, administradora, nc("Descuento no aplicado.", lineaNc(lineasDe(idCcf).get(0), 1), efectivo, null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("RECHAZADO"))
+                .andReturn().getResponse().getContentAsString(), "$.idDte");
+
+        jdbc.sql("update tb_clientes set nit = '06149876543210', nrc = '765432' where id_cliente = :c").param("c", conNit).update();
+        reenviar(idNc, sesion, "{\"receptor\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PROCESADO"));
+
+        ArgumentCaptor<String> enviado = ArgumentCaptor.forClass(String.class);
+        verify(hacienda, times(2)).recibirDte(anyString(), eq("05"), anyInt(), anyString(), enviado.capture());
+        String json = enviado.getAllValues().get(1);
+        assertEquals("", EsquemasDte.errores(json), json);
+        assertEquals("36", JsonPath.read(json, "$.receptor.tipoDocumento"));
+        assertEquals("06149876543210", JsonPath.read(json, "$.receptor.numDocumento"));
+        assertEquals("765432", JsonPath.read(json, "$.receptor.nrc"));
+        assertEquals(1L, contar("""
+                select count(*) from tb_dtes
+                 where id_dte = :d and receptor_tipo_documento = '36' and receptor_num_documento = '06149876543210' and receptor_nrc = '765432'
+                """, "d", idNc));
+    }
+
+    @Test
     void elDuiDeLaClientaVaComoNitDeNueveDigitos() throws Exception {
         int conDui = insertar("""
                 insert into tb_clientes (nombre, apellido, telefono, tipo_documento, num_documento)
