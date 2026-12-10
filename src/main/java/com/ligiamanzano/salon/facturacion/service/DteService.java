@@ -308,6 +308,10 @@ public class DteService {
         return repo.receptor(idCliente).map(DteService::receptorCredito);
     }
 
+    public Optional<Map<String, Object>> receptorNotaCreditoDe(int idCliente) {
+        return receptorCreditoDe(idCliente).map(DteService::receptorNotaCredito);
+    }
+
     private static Map<String, Object> receptorCredito(Receptor r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("nit", r.nit());
