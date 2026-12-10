@@ -32,6 +32,10 @@ public class DteEmisionRepository {
                            String receptorCorreo, BigDecimal totalGravada, BigDecimal totalIva, BigDecimal totalPagar,
                            int tipoIngresoRenta, String json) {}
 
+    public record Copia(int idDte, Integer idVenta, Integer idCliente, String tipoDte, String receptorTipoDocumento,
+                        String receptorNumDocumento, String receptorNrc, String receptorNombre, String receptorCorreo,
+                        BigDecimal totalGravada, BigDecimal totalIva, BigDecimal totalPagar, int tipoIngresoRenta, String json) {}
+
     private static final String DIRECCION = """
             left join tb_cat_distritos di on di.id_distrito = x.id_distrito
             left join tb_cat_municipios mu on mu.id_municipio = di.id_municipio
@@ -73,6 +77,22 @@ public class DteEmisionRepository {
                         rs.getObject("id_distrito") == null || rs.getString("complemento") == null ? null : direccion(rs),
                         rs.getString("telefono"), rs.getString("correo")))
                 .optional();
+    }
+
+    public Copia copia(int idDte) {
+        return jdbc.sql("""
+                        select id_dte, id_venta, id_cliente, tipo_dte, receptor_tipo_documento, receptor_num_documento, receptor_nrc,
+                               receptor_nombre, receptor_correo, total_gravada, total_iva, total_pagar, tipo_ingreso_renta,
+                               json_dte::text as json
+                          from tb_dtes where id_dte = :id
+                        """)
+                .param("id", idDte)
+                .query((rs, n) -> new Copia(rs.getInt("id_dte"), rs.getObject("id_venta", Integer.class),
+                        rs.getObject("id_cliente", Integer.class), rs.getString("tipo_dte"), texto(rs, "receptor_tipo_documento"),
+                        rs.getString("receptor_num_documento"), rs.getString("receptor_nrc"), rs.getString("receptor_nombre"),
+                        rs.getString("receptor_correo"), rs.getBigDecimal("total_gravada"), rs.getBigDecimal("total_iva"),
+                        rs.getBigDecimal("total_pagar"), rs.getInt("tipo_ingreso_renta"), rs.getString("json")))
+                .single();
     }
 
     public int insertar(NuevoDte d) {

@@ -52,11 +52,45 @@ public class ReenvioService {
         if (!"RECHAZADO".equals(d.estado())) {
             throw new ConflictoException("Solo se reenvía un documento rechazado por Hacienda.", "ESTADO_INVALIDO", null);
         }
-        consultas.rechazo(idDte).map(DteDetalleDTO.Rechazo::corregirHasta)
+        if (vencido(idDte)) {
+            throw new ConflictoException("Venció el plazo para corregir este documento (24 h).", "FUERA_DE_PLAZO", null);
+        }
+        aplicar(d, dto);
+        bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
+                "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());
+        return idDte;
+    }
+
+    @Transactional
+    public int emitirNuevo(int idDte, ReenvioRequest dto) {
+        ParaReenviar d = repo.bloquear(idDte).orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el documento."));
+        if (!"RECHAZADO".equals(d.estado())) {
+            throw new ConflictoException("Solo se emite de nuevo un documento rechazado por Hacienda.", "ESTADO_INVALIDO", null);
+        }
+        if (DteService.NOTA_CREDITO.equals(d.tipoDte())) {
+            throw new ConflictoException("Solo una factura o un crédito fiscal se emite de nuevo.", "ESTADO_INVALIDO", null);
+        }
+        consultas.emitidoDeNuevo(idDte).ifPresent(nuevo -> {
+            throw new ConflictoException("Ya se emitió de nuevo como " + nuevo.numeroControl() + ".", "ESTADO_INVALIDO", null);
+        });
+        if (!vencido(idDte)) {
+            throw new ConflictoException("Todavía está a tiempo de corregirlo: use «Corregir y reenviar».", "EN_PLAZO", null);
+        }
+        DteService.Emitido nuevo = dtes.emitirDeNuevo(idDte);
+        aplicar(repo.bloquear(nuevo.idDte()).orElseThrow(), dto);
+        bitacora.registrar(BitacoraService.HACIENDA, "EMITIR_NUEVO", "DTE", nuevo.numeroControl(),
+                "Se emitió de nuevo el documento rechazado " + d.numeroControl() + " como " + nuevo.numeroControl());
+        return nuevo.idDte();
+    }
+
+    private boolean vencido(int idDte) {
+        return consultas.rechazo(idDte).map(DteDetalleDTO.Rechazo::corregirHasta)
                 .filter(hasta -> hasta != null && hasta.isBefore(OffsetDateTime.now()))
-                .ifPresent(hasta -> {
-                    throw new ConflictoException("Ya pasaron las 24 horas para corregirlo: anúlelo y emita uno nuevo.", "ESTADO_INVALIDO", null);
-                });
+                .isPresent();
+    }
+
+    private void aplicar(ParaReenviar d, ReenvioRequest dto) {
+        int idDte = d.idDte();
         ReenvioRequest.Receptor r = dto == null ? null : dto.receptor();
         if (r == null && RELEEN_LA_FICHA.contains(d.tipoDte()) && d.idCliente() != null) {
             releerCliente(d);
@@ -83,9 +117,6 @@ public class ReenvioService {
             }
             repo.corregir(idDte, json.writeValueAsString(raiz), tipoEnviado, numeroEnviado, null, nombre, correo);
         }
-        bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
-                "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());
-        return idDte;
     }
 
     private void releerCliente(ParaReenviar d) {

@@ -42,6 +42,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import org.mockito.ArgumentCaptor;
 
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1354,6 +1355,84 @@ class VentaIT {
                  where id_dte = :d and receptor_num_documento = '06149876543210' and receptor_nrc = '765432'
                    and receptor_nombre = 'Empresa Corregida, S.A.'
                 """, "d", idDte));
+    }
+
+    ResultActions emitirNuevo(int idDte, String json) throws Exception {
+        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/emitir-nuevo").with(authentication(sesion))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+        em.clear();
+        return r;
+    }
+
+    void vencerElPlazo(int idDte) {
+        jdbc.sql("""
+                update tb_dtes_transmisiones set enviado_en = now() - interval '25 hours', fh_procesamiento = now() - interval '25 hours'
+                 where id_dte = :d
+                """).param("d", idDte).update();
+    }
+
+    @Test
+    void unCreditoFiscalRechazadoFueraDePlazoSeEmiteDeNuevo() throws Exception {
+        when(hacienda.conectado()).thenReturn(true);
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(rechazado("[receptor.nit] VALOR NO VALIDO", "Campo #/receptor/nit")))
+                .thenReturn(Optional.of(procesado("2026CCFNUEVO" + "0".repeat(28))));
+        String r = cobrar(venta("03", conNit, null, "0", null, servicio(corte, "35.00", karla), pago(efectivo, "35.00", null, null)))
+                .andExpect(jsonPath("$.dte.estado").value("RECHAZADO")).andReturn().getResponse().getContentAsString();
+        int idRechazado = JsonPath.read(r, "$.dte.idDte");
+        int idVenta = JsonPath.read(r, "$.idVenta");
+        String numeroRechazado = JsonPath.read(r, "$.dte.numeroControl");
+        String codigoRechazado = JsonPath.read(r, "$.dte.codigoGeneracion");
+
+        emitirNuevo(idRechazado, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("EN_PLAZO"));
+
+        vencerElPlazo(idRechazado);
+        reenviar(idRechazado, sesion, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"))
+                .andExpect(jsonPath("$.mensaje").value("Venció el plazo para corregir este documento (24 h)."));
+        mvc.perform(get("/api/dtes").param("fecha", Fechas.hoy().toString()).with(authentication(sesion)))
+                .andExpect(jsonPath("$.rechazados[?(@.idDte == " + idRechazado + ")]").isNotEmpty());
+
+        jdbc.sql("update tb_clientes set nit = '06149876543210', nrc = '765432' where id_cliente = :c").param("c", conNit).update();
+        String nuevo = emitirNuevo(idRechazado, "{\"receptor\": null}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PROCESADO"))
+                .andExpect(jsonPath("$.tipoDte").value("03"))
+                .andExpect(jsonPath("$.idVenta").value(idVenta))
+                .andExpect(jsonPath("$.idDteRelacionado").value(idRechazado))
+                .andExpect(jsonPath("$.reemplazaA.idDte").value(idRechazado))
+                .andExpect(jsonPath("$.reemplazaA.numeroControl").value(numeroRechazado))
+                .andExpect(jsonPath("$.totalPagar").value(35.00))
+                .andReturn().getResponse().getContentAsString();
+        int idNuevo = JsonPath.read(nuevo, "$.idDte");
+        assertNotEquals(numeroRechazado, JsonPath.read(nuevo, "$.numeroControl"));
+        assertNotEquals(codigoRechazado, JsonPath.read(nuevo, "$.codigoGeneracion"));
+
+        ArgumentCaptor<String> enviado = ArgumentCaptor.forClass(String.class);
+        verify(hacienda, times(2)).recibirDte(anyString(), eq("03"), anyInt(), anyString(), enviado.capture());
+        String json = enviado.getAllValues().get(1);
+        assertEquals("", EsquemasDte.errores(json), json);
+        assertEquals("06149876543210", JsonPath.read(json, "$.receptor.nit"));
+        assertEquals((String) JsonPath.read(nuevo, "$.codigoGeneracion"), JsonPath.read(json, "$.identificacion.codigoGeneracion"));
+
+        detalle(idRechazado)
+                .andExpect(jsonPath("$.estado").value("RECHAZADO"))
+                .andExpect(jsonPath("$.emitidoDeNuevo.idDte").value(idNuevo))
+                .andExpect(jsonPath("$.rechazo.corregirHasta").isNotEmpty());
+        mvc.perform(get("/api/dtes").param("fecha", Fechas.hoy().toString()).with(authentication(sesion)))
+                .andExpect(jsonPath("$.rechazados[?(@.idDte == " + idRechazado + ")]").isEmpty());
+        emitirNuevo(idRechazado, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
+        reenviar(idRechazado, sesion, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("FUERA_DE_PLAZO"));
+        emitirNuevo(idNuevo, "{\"receptor\": null}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_INVALIDO"));
     }
 
     @Test

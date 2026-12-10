@@ -103,6 +103,7 @@ public class DteConsultaService {
                 consultas.invalidacion(idDte).orElse(null),
                 consultas.reemplazaA(idDte).orElse(null),
                 "RECHAZADO".equals(d.estado()) ? consultas.rechazo(idDte).orElse(null) : null,
+                "RECHAZADO".equals(d.estado()) ? consultas.emitidoDeNuevo(idDte).orElse(null) : null,
                 UsuarioActual.buscar().flatMap(consultas::responsable).orElse(null),
                 new DteDetalleDTO.Ubicacion(lugar(documento.get("emisor")), lugar(documento.get("receptor"))),
                 entregable(documento, f));

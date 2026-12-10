@@ -4,6 +4,7 @@ import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.configuracion.service.ParametroService;
 import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository;
+import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository.Copia;
 import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository.Direccion;
 import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository.Emisor;
 import com.ligiamanzano.salon.facturacion.repository.DteEmisionRepository.NuevoDte;
@@ -114,6 +115,28 @@ public class DteService {
         int idDte = insertarDeVenta(idVenta, emisor, idCliente, tipoDte, codigo, numeroControl, fecEmi, horEmi, receptor,
                 totalGravada, iva, total, documento);
         return new Emitido(idDte, tipoDte, numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
+    }
+
+    @Transactional
+    public Emitido emitirDeNuevo(int idRechazado) {
+        Copia c = repo.copia(idRechazado);
+        Emisor emisor = emisorParaFacturar();
+        boolean factura = FACTURA.equals(c.tipoDte());
+        int version = factura ? VERSION_FACTURA : VERSION_CREDITO_FISCAL;
+        OffsetDateTime ahora = ahora();
+        LocalDate fecEmi = ahora.toLocalDate();
+        LocalTime horEmi = ahora.toLocalTime();
+        String numeroControl = numeroControl(emisor, c.tipoDte(), fecEmi);
+        UUID codigo = UUID.randomUUID();
+
+        Map<String, Object> documento = new LinkedHashMap<>(json.readValue(c.json(), LinkedHashMap.class));
+        documento.put("identificacion", identificacion(c.tipoDte(), version, emisor.ambiente(), numeroControl, codigo, fecEmi, horEmi));
+        documento.put("emisor", emisor(emisor));
+        int idDte = repo.insertar(new NuevoDte(c.idVenta(), c.idDte(), emisor.idEmisor(), c.idCliente(), UsuarioActual.id(), c.tipoDte(),
+                version, emisor.ambiente(), codigo, numeroControl, fecEmi, horEmi, c.receptorTipoDocumento(), c.receptorNumDocumento(),
+                c.receptorNrc(), c.receptorNombre(), c.receptorCorreo(), c.totalGravada(), c.totalIva(), c.totalPagar(),
+                c.tipoIngresoRenta(), json.writeValueAsString(documento)));
+        return new Emitido(idDte, c.tipoDte(), numeroControl, codigo.toString().toUpperCase(Locale.ROOT), PENDIENTE, null, fecEmi, horEmi);
     }
 
     private int insertarDeVenta(int idVenta, Emisor emisor, Integer idCliente, String tipoDte, UUID codigo, String numeroControl,
