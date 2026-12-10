@@ -11,6 +11,7 @@ import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
 import com.ligiamanzano.salon.common.response.PaginaDTO;
 import com.ligiamanzano.salon.common.util.Fechas;
+import com.ligiamanzano.salon.common.util.RangoFechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import jakarta.servlet.http.HttpServletRequest;
@@ -54,6 +55,7 @@ public class BitacoraService {
     public static final String TODO = "todo";
     public static final String SISTEMA = "sistema";
 
+    private static final long DIAS_MAXIMOS = 366;
     private static final int LARGO_DESCRIPCION = 300;
     private static final int LARGO_ENTIDAD_ID = 40;
     private static final int LARGO_EQUIPO = 120;
@@ -94,11 +96,12 @@ public class BitacoraService {
     }
 
     @Transactional(readOnly = true)
-    public BitacoraPaginaDTO listar(LocalDate fecha, String modulo, String idUsuario, String buscar,
-                                    int pagina, int tamano) {
+    public BitacoraPaginaDTO listar(LocalDate fecha, LocalDate desde, LocalDate hasta, String modulo, String idUsuario,
+                                    String buscar, int pagina, int tamano) {
+        RangoFechas rango = RangoFechas.de(fecha, desde, hasta, DIAS_MAXIMOS, null);
         Filtro filtro = new Filtro(
-                Fechas.inicioDelDia(fecha),
-                Fechas.inicioDelDia(fecha.plusDays(1)),
+                Fechas.inicioDelDia(rango.desde()),
+                Fechas.inicioDelDia(rango.hasta().plusDays(1)),
                 SISTEMA.equalsIgnoreCase(Texto.limpio(idUsuario)),
                 persona(idUsuario),
                 Texto.limpio(buscar));
@@ -108,7 +111,8 @@ public class BitacoraService {
         long total = moduloElegido == null ? conteos.get(TODO) : conteos.getOrDefault(moduloElegido, 0L);
         List<BitacoraRegistroDTO> contenido = consultas.pagina(
                 filtro, moduloElegido, Math.max(pagina, 0), PaginaDTO.tamanoSeguro(tamano));
-        return new BitacoraPaginaDTO(contenido, total, conteos, consultas.personas(filtro.desde(), filtro.hasta()));
+        return new BitacoraPaginaDTO(rango.desde(), rango.hasta(), contenido, total, conteos,
+                consultas.personas(filtro.desde(), filtro.hasta()));
     }
 
     @Transactional(readOnly = true)

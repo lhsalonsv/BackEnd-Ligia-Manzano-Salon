@@ -116,6 +116,8 @@ class FacturacionListaIT {
                 .andDo(print())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fecha").value("2099-05-10"))
+                .andExpect(jsonPath("$.desde").value("2099-05-10"))
+                .andExpect(jsonPath("$.hasta").value("2099-05-10"))
                 .andExpect(jsonPath("$.documentos", hasSize(3)))
                 .andExpect(jsonPath("$.documentos[0].idDte").value(tarde))
                 .andExpect(jsonPath("$.documentos[1].idDte").value(enContingencia))
@@ -155,11 +157,41 @@ class FacturacionListaIT {
     }
 
     @Test
+    @WithMockUser(roles = "RECEPCIONISTA")
+    void losDocumentosDeVariosDias() throws Exception {
+        mvc.perform(get("/api/dtes").param("desde", "2099-05-10").param("hasta", "2099-05-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fecha").value(nullValue()))
+                .andExpect(jsonPath("$.desde").value("2099-05-10"))
+                .andExpect(jsonPath("$.hasta").value("2099-05-11"))
+                .andExpect(jsonPath("$.documentos", hasSize(4)))
+                .andExpect(jsonPath("$.documentos[0].idDte").value(otroDia))
+                .andExpect(jsonPath("$.documentos[3].idDte").value(temprano))
+                .andExpect(jsonPath("$.documentos[?(@.idDte == " + rechazado + ")]").isEmpty());
+        mvc.perform(get("/api/dtes").param("desde", "2099-05-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.hasta").value("Elija la fecha final."));
+        mvc.perform(get("/api/dtes").param("hasta", "2099-05-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.desde").value("Elija la fecha inicial."));
+        mvc.perform(get("/api/dtes").param("desde", "2099-05-11").param("hasta", "2099-05-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.hasta").value("Tiene que ser igual o después de la fecha inicial."));
+        mvc.perform(get("/api/dtes").param("desde", "2099-05-01").param("hasta", "2099-05-31"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/dtes").param("desde", "2099-05-01").param("hasta", "2099-06-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.hasta").value("El rango no puede pasar de 31 días."));
+    }
+
+    @Test
     @WithMockUser(roles = "CONTADOR")
     void buscarDeCualquierDia() throws Exception {
         mvc.perform(get("/api/dtes").param("buscar", "carmen prueba " + sufijo))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fecha").value(nullValue()))
+                .andExpect(jsonPath("$.desde").value(nullValue()))
+                .andExpect(jsonPath("$.hasta").value(nullValue()))
                 .andExpect(jsonPath("$.documentos", hasSize(1)))
                 .andExpect(jsonPath("$.documentos[0].idDte").value(temprano));
         mvc.perform(get("/api/dtes").param("buscar", codigoTarde.substring(0, 13).toLowerCase()))

@@ -2,6 +2,7 @@ package com.ligiamanzano.salon.facturacion.service;
 
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.util.Fechas;
+import com.ligiamanzano.salon.common.util.RangoFechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.common.exception.RecursoNoEncontradoException;
 import com.ligiamanzano.salon.facturacion.dto.DocumentoDteDTO;
@@ -28,6 +29,7 @@ import java.util.Map;
 public class DteConsultaService {
 
     private static final int LETRAS_MINIMAS = 3;
+    private static final long DIAS_MAXIMOS = 31;
     private static final int MAXIMO_BUSQUEDA = 50;
     private static final String CREDITO_FISCAL = "03";
     private static final String NOTA_CREDITO = "05";
@@ -38,9 +40,9 @@ public class DteConsultaService {
     private final JsonMapper json;
     private final ContingenciaService contingencias;
 
-    public DtesDTO listar(LocalDate fecha, String buscar) {
+    public DtesDTO listar(LocalDate fecha, LocalDate desde, LocalDate hasta, String buscar) {
         String texto = Texto.limpio(buscar);
-        LocalDate dia = null;
+        RangoFechas rango = null;
         List<DocumentoDteDTO> documentos;
         if (texto != null) {
             if (texto.length() < LETRAS_MINIMAS) {
@@ -49,11 +51,13 @@ public class DteConsultaService {
             }
             documentos = consultas.buscar(texto, MAXIMO_BUSQUEDA);
         } else {
-            dia = fecha == null ? Fechas.hoy() : fecha;
-            documentos = consultas.delDia(dia);
+            rango = RangoFechas.de(fecha, desde, hasta, DIAS_MAXIMOS, Fechas.hoy());
+            documentos = consultas.entre(rango.desde(), rango.hasta());
         }
         EstadoHaciendaDTO estado = contingencias.estado();
-        return new DtesDTO(dia, documentos, estado.hacienda(), estado.contingencia(), consultas.rechazados());
+        return new DtesDTO(rango != null && rango.unDia() ? rango.desde() : null,
+                rango == null ? null : rango.desde(), rango == null ? null : rango.hasta(),
+                documentos, estado.hacienda(), estado.contingencia(), consultas.rechazados());
     }
 
     public DteDetalleDTO obtener(int idDte) {

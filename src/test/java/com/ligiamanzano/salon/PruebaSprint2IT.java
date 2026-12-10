@@ -401,7 +401,26 @@ class PruebaSprint2IT {
                 .andExpect(jsonPath("$.contenido[0].modulo").value("COMPRAS"))
                 .andExpect(jsonPath("$.contenido[0].accion").value("REGISTRAR"));
         leer("/api/bitacora", "fecha", hoy, "modulo", "INVENTARIO", "buscar", "Ajustó Shampoo hidratante prueba")
+                .andExpect(jsonPath("$.desde").value(hoy))
+                .andExpect(jsonPath("$.hasta").value(hoy))
                 .andExpect(jsonPath("$.contenido", hasSize(3)));
+        String haceUnMes = LocalDate.parse(hoy).minusDays(30).toString();
+        leer("/api/bitacora", "desde", haceUnMes, "hasta", hoy, "modulo", "INVENTARIO", "buscar", "Ajustó Shampoo hidratante prueba")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.desde").value(haceUnMes))
+                .andExpect(jsonPath("$.hasta").value(hoy))
+                .andExpect(jsonPath("$.contenido", hasSize(3)))
+                .andExpect(jsonPath("$.conteos.INVENTARIO").value(3))
+                .andExpect(jsonPath("$.personas", hasSize(greaterThanOrEqualTo(1))));
+        leer("/api/bitacora", "desde", hoy)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.hasta").value("Elija la fecha final."));
+        leer("/api/bitacora", "desde", LocalDate.parse(hoy).minusDays(366).toString(), "hasta", hoy)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.hasta").value("El rango no puede pasar de 366 días."));
+        leer("/api/bitacora")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fecha").value("Elija la fecha."));
     }
 
     @Test

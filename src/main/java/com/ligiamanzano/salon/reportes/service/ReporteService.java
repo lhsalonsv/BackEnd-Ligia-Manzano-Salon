@@ -1,6 +1,6 @@
 package com.ligiamanzano.salon.reportes.service;
 
-import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
+import com.ligiamanzano.salon.common.util.RangoFechas;
 import com.ligiamanzano.salon.reportes.dto.*;
 import com.ligiamanzano.salon.reportes.repository.ReporteVentasRepository;
 import com.ligiamanzano.salon.reportes.repository.ReporteVentasRepository.Totales;
@@ -11,8 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,14 +23,7 @@ public class ReporteService {
     private final ReporteVentasRepository repo;
 
     public ReporteVentasDTO ventas(LocalDate desde, LocalDate hasta) {
-        if (hasta.isBefore(desde)) {
-            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
-                    Map.of("hasta", "Tiene que ser igual o después de la fecha inicial."));
-        }
-        if (ChronoUnit.DAYS.between(desde, hasta) + 1 > DIAS_MAX) {
-            throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
-                    Map.of("hasta", "El rango no puede pasar de 366 días."));
-        }
+        RangoFechas.entre(desde, hasta, DIAS_MAX);
         Totales t = repo.totales(desde, hasta);
         BigDecimal vendido = t.servicios().add(t.productos());
         BigDecimal ticket = t.numeroVentas() == 0 ? BigDecimal.ZERO.setScale(2)
