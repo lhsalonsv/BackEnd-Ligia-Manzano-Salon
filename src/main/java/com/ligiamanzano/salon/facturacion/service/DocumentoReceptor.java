@@ -8,9 +8,12 @@ import org.springframework.stereotype.Component;
 public class DocumentoReceptor {
 
     private final boolean duiComoNit;
+    private final boolean conGuion;
 
-    public DocumentoReceptor(@Value("${hacienda.dui-como-nit:true}") boolean duiComoNit) {
+    public DocumentoReceptor(@Value("${hacienda.dui-como-nit:true}") boolean duiComoNit,
+                             @Value("${hacienda.dui-con-guion:false}") boolean conGuion) {
         this.duiComoNit = duiComoNit;
+        this.conGuion = conGuion;
     }
 
     public String tipo(String tipo) {
@@ -18,6 +21,8 @@ public class DocumentoReceptor {
     }
 
     public String numero(String tipo, String numero) {
-        return Documentos.TIPO_DUI.equals(tipo) && numero != null ? numero.replace("-", "") : numero;
+        if (!Documentos.TIPO_DUI.equals(tipo) || numero == null) return numero;
+        String digitos = numero.replace("-", "");
+        return !duiComoNit && conGuion && digitos.length() == 9 ? digitos.substring(0, 8) + "-" + digitos.substring(8) : digitos;
     }
 }
