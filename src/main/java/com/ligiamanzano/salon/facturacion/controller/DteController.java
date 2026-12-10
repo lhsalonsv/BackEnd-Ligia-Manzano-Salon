@@ -44,8 +44,10 @@ public class DteController {
 
     @GetMapping
     public DtesDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
                           @RequestParam(required = false) String buscar) {
-        return service.listar(fecha, buscar);
+        return service.listar(fecha, desde, hasta, buscar);
     }
 
     @GetMapping("/{id}")

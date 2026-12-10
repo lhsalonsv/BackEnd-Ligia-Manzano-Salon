@@ -39,13 +39,14 @@ public class DteConsultaRepository {
 
     private final JdbcClient jdbc;
 
-    public List<DocumentoDteDTO> delDia(LocalDate fecha) {
+    public List<DocumentoDteDTO> entre(LocalDate desde, LocalDate hasta) {
         return jdbc.sql(COLUMNAS + """
                           from tb_dtes d
-                         where d.fec_emi = :fecha
+                         where d.fec_emi between :desde and :hasta
                          order by d.fec_emi desc, d.hor_emi desc, d.id_dte desc
                         """)
-                .param("fecha", fecha)
+                .param("desde", desde)
+                .param("hasta", hasta)
                 .query((rs, n) -> documento(rs))
                 .list();
     }

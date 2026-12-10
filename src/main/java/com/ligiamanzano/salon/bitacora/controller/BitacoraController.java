@@ -24,13 +24,15 @@ public class BitacoraController {
     private final BitacoraService service;
 
     @GetMapping
-    public BitacoraPaginaDTO listar(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+    public BitacoraPaginaDTO listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
                                     @RequestParam(required = false) String modulo,
                                     @RequestParam(required = false) String idUsuario,
                                     @RequestParam(required = false) String buscar,
                                     @RequestParam(defaultValue = "0") int pagina,
                                     @RequestParam(defaultValue = "100") int tamano) {
-        return service.listar(fecha, modulo, idUsuario, buscar, pagina, tamano);
+        return service.listar(fecha, desde, hasta, modulo, idUsuario, buscar, pagina, tamano);
     }
 
     @GetMapping("/{id}")

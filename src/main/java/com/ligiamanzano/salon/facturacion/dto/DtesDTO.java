@@ -5,6 +5,8 @@ import java.util.List;
 
 public record DtesDTO(
         LocalDate fecha,
+        LocalDate desde,
+        LocalDate hasta,
         List<DocumentoDteDTO> documentos,
         HaciendaDTO hacienda,
         ContingenciaAbiertaDTO contingencia,
