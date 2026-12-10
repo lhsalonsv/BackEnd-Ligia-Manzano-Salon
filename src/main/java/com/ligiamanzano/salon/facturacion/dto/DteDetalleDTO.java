@@ -40,6 +40,7 @@ public record DteDetalleDTO(
         Invalidacion invalidacion,
         Referencia reemplazaA,
         Rechazo rechazo,
+        Referencia emitidoDeNuevo,
         Responsable responsable,
         Ubicacion ubicacion,
         Map<String, Object> json

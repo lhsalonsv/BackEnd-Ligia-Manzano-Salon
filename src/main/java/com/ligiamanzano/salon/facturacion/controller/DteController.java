@@ -78,6 +78,15 @@ public class DteController {
         return service.obtener(id);
     }
 
+    @PostMapping("/{id}/emitir-nuevo")
+    @PreAuthorize(Permisos.CAJA)
+    public ResponseEntity<DteDetalleDTO> emitirNuevo(@PathVariable int id, @RequestBody(required = false) ReenvioRequest dto) {
+        int nuevo = reenvios.emitirNuevo(id, dto);
+        transmision.transmitir(nuevo);
+        correos.enviarAlEmitir(nuevo);
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.obtener(nuevo));
+    }
+
     @PostMapping("/{id}/correo")
     @PreAuthorize(Permisos.CAJA)
     public CorreoEnviadoDTO correo(@PathVariable int id, @RequestBody(required = false) CorreoRequest dto) {

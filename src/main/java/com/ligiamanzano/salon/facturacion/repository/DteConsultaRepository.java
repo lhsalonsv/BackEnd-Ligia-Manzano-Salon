@@ -68,6 +68,10 @@ public class DteConsultaRepository {
     }
 
     public List<RechazadoDTO> rechazados() {
+        return rechazados("and not exists (select 1 from tb_dtes n where n.id_dte_relacionado = d.id_dte and n.tipo_dte <> '05')", 0);
+    }
+
+    private List<RechazadoDTO> rechazados(String condicion, int idDte) {
         return jdbc.sql(COLUMNAS + """
                                , t.descripcion_msg,
                                case when jsonb_typeof(t.observaciones) = 'array'
@@ -80,9 +84,11 @@ public class DteConsultaRepository {
                                  order by x.enviado_en desc, x.id_dte_transmision desc
                                  limit 1
                           ) t on true
-                         where d.estado = 'RECHAZADO'
+                         where d.estado = 'RECHAZADO' and (:id = 0 or d.id_dte = :id)
+                        """ + condicion + """
                          order by rechazado_en desc nulls last, d.id_dte desc
                         """)
+                .param("id", idDte)
                 .query((rs, n) -> {
                     DocumentoDteDTO d = documento(rs);
                     OffsetDateTime rechazado = local(rs.getObject("rechazado_en", OffsetDateTime.class));
@@ -252,10 +258,16 @@ public class DteConsultaRepository {
 
     public Optional<DteDetalleDTO.Referencia> reemplazaA(int idDte) {
         return jdbc.sql("""
-                        select d.id_dte, d.numero_control
-                          from tb_dtes_invalidaciones i join tb_dtes d on d.id_dte = i.id_dte
-                         where i.id_dte_reemplazo = :id
-                         order by i.creado_en desc
+                        select id_dte, numero_control from (
+                               select d.id_dte, d.numero_control, i.creado_en
+                                 from tb_dtes_invalidaciones i join tb_dtes d on d.id_dte = i.id_dte
+                                where i.id_dte_reemplazo = :id
+                               union all
+                               select r.id_dte, r.numero_control, n.creado_en
+                                 from tb_dtes n join tb_dtes r on r.id_dte = n.id_dte_relacionado
+                                where n.id_dte = :id and n.tipo_dte <> '05'
+                         ) x
+                         order by creado_en desc
                          limit 1
                         """)
                 .param("id", idDte)
@@ -268,6 +280,18 @@ public class DteConsultaRepository {
                 .param("id", idDte).query(Boolean.class).single();
     }
 
+    public Optional<DteDetalleDTO.Referencia> emitidoDeNuevo(int idDte) {
+        return jdbc.sql("""
+                        select id_dte, numero_control from tb_dtes
+                         where id_dte_relacionado = :id and tipo_dte <> '05'
+                         order by id_dte desc
+                         limit 1
+                        """)
+                .param("id", idDte)
+                .query((rs, n) -> new DteDetalleDTO.Referencia(rs.getInt("id_dte"), rs.getString("numero_control")))
+                .optional();
+    }
+
     public boolean tieneNotaCreditoVigente(int idDte) {
         return jdbc.sql("""
                         select exists (select 1 from tb_dtes where id_dte_relacionado = :id and tipo_dte = '05'
@@ -277,8 +301,7 @@ public class DteConsultaRepository {
     }
 
     public Optional<DteDetalleDTO.Rechazo> rechazo(int idDte) {
-        return rechazados().stream()
-                .filter(r -> r.idDte() == idDte)
+        return rechazados("", idDte).stream()
                 .findFirst()
                 .map(r -> new DteDetalleDTO.Rechazo(r.descripcionMsg(), r.observaciones(), r.rechazadoEn(), r.corregirHasta()));
     }
