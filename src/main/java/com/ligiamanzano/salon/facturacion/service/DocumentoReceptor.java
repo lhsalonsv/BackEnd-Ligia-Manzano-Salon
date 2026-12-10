@@ -10,7 +10,7 @@ public class DocumentoReceptor {
     private final boolean duiComoNit;
     private final boolean conGuion;
 
-    public DocumentoReceptor(@Value("${hacienda.dui-como-nit:true}") boolean duiComoNit,
+    public DocumentoReceptor(@Value("${hacienda.dui-como-nit:false}") boolean duiComoNit,
                              @Value("${hacienda.dui-con-guion:false}") boolean conGuion) {
         this.duiComoNit = duiComoNit;
         this.conGuion = conGuion;
