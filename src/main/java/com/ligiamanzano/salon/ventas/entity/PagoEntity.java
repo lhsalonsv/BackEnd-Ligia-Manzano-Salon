@@ -34,4 +34,7 @@ public class PagoEntity {
 
     @Column(name = "cambio", precision = 12, scale = 2)
     private BigDecimal cambio;
+
+    @Column(name = "codigo_cuenta_banco", length = 12)
+    private String codigoCuentaBanco;
 }

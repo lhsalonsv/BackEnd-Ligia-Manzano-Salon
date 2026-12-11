@@ -4,6 +4,7 @@ import com.ligiamanzano.salon.agenda.service.CitaService;
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
 import com.ligiamanzano.salon.caja.entity.CajaEntity;
 import com.ligiamanzano.salon.caja.service.CajaService;
+import com.ligiamanzano.salon.caja.service.CuentaBancoService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.common.util.Texto;
@@ -64,6 +65,7 @@ public class VentaService {
     private final ComisionRepository comisionRepo;
     private final VentaConsultaRepository consultas;
     private final FormaPagoRepository formasPago;
+    private final CuentaBancoService cuentasBanco;
     private final ParametroService parametros;
     private final InventarioService inventario;
     private final CajaService cajas;
@@ -133,6 +135,7 @@ public class VentaService {
             pago.setIdFormaPago(p.idFormaPago());
             pago.setMonto(p.monto().setScale(2));
             pago.setReferencia(Texto.limpio(p.referencia()));
+            pago.setCodigoCuentaBanco(formas.get(p.idFormaPago()).isPideReferencia() ? Texto.limpio(p.codigoCuentaBanco()) : null);
             if (p.montoRecibido() != null) {
                 pago.setMontoRecibido(p.montoRecibido().setScale(2));
                 pago.setCambio(p.montoRecibido().subtract(p.monto()).setScale(2));
@@ -319,6 +322,7 @@ public class VentaService {
         }
         BigDecimal suma = CERO;
         boolean montosValidos = true;
+        Set<String> bancos = cuentasBanco.codigos();
         for (int i = 0; i < pagos.size(); i++) {
             PagoRequest p = pagos.get(i);
             String clave = "pago-" + i;
@@ -340,6 +344,8 @@ public class VentaService {
                 campos.put(clave, "Escriba la referencia del pago con " + f.getNombre().toLowerCase(Locale.ROOT) + ".");
             } else if (referencia != null && referencia.length() > REFERENCIA_MAX) {
                 campos.put(clave, "La referencia admite hasta 40 caracteres.");
+            } else if (f.isPideReferencia() && !bancos.contains(String.valueOf(Texto.limpio(p.codigoCuentaBanco())))) {
+                campos.put(clave, "Elija el banco del voucher o de la transferencia.");
             } else if (p.montoRecibido() != null && !f.esEfectivo()) {
                 campos.put(clave, "Solo el efectivo lleva monto recibido.");
             } else if (p.montoRecibido() != null && p.montoRecibido().compareTo(p.monto()) < 0) {
