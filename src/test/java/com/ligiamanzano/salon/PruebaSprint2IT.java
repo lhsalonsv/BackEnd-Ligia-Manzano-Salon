@@ -644,16 +644,14 @@ class PruebaSprint2IT {
 
     @Test
     @WithMockUser(roles = "RECEPCIONISTA")
-    void recepcionVePeroNoModifica() throws Exception {
+    void recepcionManejaElCatalogoPeroNoLoContable() throws Exception {
         mvc.perform(get("/api/productos")).andExpect(status().isOk());
         mvc.perform(get("/api/categorias")).andExpect(status().isOk());
-        mvc.perform(post("/api/marcas").contentType(MediaType.APPLICATION_JSON).content("{ \"nombreMarca\": \"X\" }"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("""
-                        { "idProveedor": 1, "fechaCompra": "2026-01-01", "tipoDocumentoProveedor": "OTRO", "claseDocumento": 1,
-                          "periodoIva": "2026-01-01", "tipoOperacionRenta": 1, "clasificacionRenta": 2, "sectorRenta": 4,
-                          "tipoCostoGasto": 2, "detalle": [ { "descripcion": "Luz", "cantidad": 1, "costoUnitario": 1.00 } ] }
-                        """))
+        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/productos/0").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/servicios").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/proveedores").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/compras/0/cuentas").contentType(MediaType.APPLICATION_JSON).content("{ \"detalle\": [] }"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())

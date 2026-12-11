@@ -401,12 +401,13 @@ class EspecialidadesYCategoriasIT {
 
     @Test
     @WithMockUser(roles = "RECEPCIONISTA")
-    void recepcionNoAgrega() throws Exception {
-        crear("/api/especialidades", "nombreEspecialidad", "No " + sufijo).andExpect(status().isForbidden());
-        crear("/api/categorias", "nombreCategoria", "No " + sufijo).andExpect(status().isForbidden());
-        for (String ruta : new String[] {"/api/marcas/1", "/api/categorias/1", "/api/especialidades/1"}) {
-            mvc.perform(put(ruta).contentType(MediaType.APPLICATION_JSON).content("{ \"nombreMarca\": \"x\", \"nombreCategoria\": \"x\", \"nombreEspecialidad\": \"x\" }")).andExpect(status().isForbidden());
-            mvc.perform(delete(ruta)).andExpect(status().isForbidden());
+    void recepcionAgregaYEdita() throws Exception {
+        crear("/api/especialidades", "nombreEspecialidad", "Recepción " + sufijo).andExpect(status().isCreated());
+        crear("/api/categorias", "nombreCategoria", "Recepción " + sufijo).andExpect(status().isCreated());
+        crear("/api/marcas", "nombreMarca", "Recepción " + sufijo).andExpect(status().isCreated());
+        for (String ruta : new String[] {"/api/marcas/0", "/api/categorias/0", "/api/especialidades/0"}) {
+            mvc.perform(put(ruta).contentType(MediaType.APPLICATION_JSON).content("{ \"nombreMarca\": \"x\", \"nombreCategoria\": \"x\", \"nombreEspecialidad\": \"x\" }")).andExpect(status().isNotFound());
+            mvc.perform(delete(ruta)).andExpect(status().isNotFound());
         }
     }
 

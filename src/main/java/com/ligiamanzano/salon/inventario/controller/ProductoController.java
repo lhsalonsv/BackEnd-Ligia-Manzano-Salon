@@ -33,13 +33,13 @@ public class ProductoController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<ProductoDetalleDTO> crear(@Valid @RequestBody ProductoRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ProductoDetalleDTO actualizar(@PathVariable int id, @Valid @RequestBody ProductoRequest dto) {
         return service.actualizar(id, dto);
     }

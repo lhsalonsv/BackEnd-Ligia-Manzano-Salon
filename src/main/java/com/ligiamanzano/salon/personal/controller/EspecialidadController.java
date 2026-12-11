@@ -26,19 +26,19 @@ public class EspecialidadController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<EspecialidadDTO> crear(@Valid @RequestBody EspecialidadRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public EspecialidadDTO renombrar(@PathVariable int id, @Valid @RequestBody EspecialidadRequest dto) {
         return service.renombrar(id, dto);
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<Void> borrar(@PathVariable int id) {
         service.borrar(id);
         return ResponseEntity.noContent().build();

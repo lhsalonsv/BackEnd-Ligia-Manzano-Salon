@@ -40,19 +40,19 @@ public class ProveedorController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<ProveedorFichaDTO> crear(@Valid @RequestBody ProveedorRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ProveedorFichaDTO actualizar(@PathVariable int id, @Valid @RequestBody ProveedorRequest dto) {
         return service.actualizar(id, dto);
     }
 
     @PatchMapping("/{id}/activo")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ProveedorFichaDTO cambiarActivo(@PathVariable int id, @Valid @RequestBody ActivoRequest dto) {
         return service.cambiarActivo(id, dto.activo());
     }
