@@ -64,6 +64,13 @@ public class EventoContingenciaRepository {
                  where id_dte = :id
                 """)
                 .param("c", idContingencia).param("tipo", tipo).param("json", json).param("id", idDte).update();
+        jdbc.sql("""
+                update tb_contingencias c set f_inicio = d.fec_emi, h_inicio = d.hor_emi
+                  from tb_dtes d
+                 where d.id_dte = :id and c.id_contingencia = :c and c.estado <> 'RECIBIDO'
+                   and d.fec_emi + d.hor_emi < c.f_inicio + c.h_inicio
+                """)
+                .param("c", idContingencia).param("id", idDte).update();
     }
 
     public void volverAEnvioNormal(int idDte, String json) {
