@@ -217,9 +217,16 @@ class VentaIT {
         return "{ \"idProducto\": %d, \"cantidad\": %d, \"precioUnitario\": %s, \"idEmpleado\": %s }".formatted(id, cantidad, precio, idEmpleado);
     }
 
+    static final String BANCO = "1101030101";
+
     static String pago(short forma, String monto, String referencia, String recibido) {
-        return "{ \"idFormaPago\": %d, \"monto\": %s, \"referencia\": %s, \"montoRecibido\": %s }"
-                .formatted(forma, monto, referencia == null ? "null" : "\"" + referencia + "\"", recibido);
+        return pago(forma, monto, referencia, recibido, referencia == null ? null : BANCO);
+    }
+
+    static String pago(short forma, String monto, String referencia, String recibido, String banco) {
+        return "{ \"idFormaPago\": %d, \"monto\": %s, \"referencia\": %s, \"montoRecibido\": %s, \"codigoCuentaBanco\": %s }"
+                .formatted(forma, monto, referencia == null ? "null" : "\"" + referencia + "\"", recibido,
+                        banco == null ? "null" : "\"" + banco + "\"");
     }
 
     void cumpleElEsquema(int idVenta) throws Exception {
@@ -552,6 +559,10 @@ class VentaIT {
                 .andExpect(jsonPath("$.campos.pagos").value("Los pagos suman $30.00 y el total es $35.00."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", null, null)))
                 .andExpect(jsonPath("$.campos.pago-0").value(startsWith("Escriba la referencia")));
+        cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", "004512", null, null)))
+                .andExpect(jsonPath("$.campos.pago-0").value("Elija el banco del voucher o de la transferencia."));
+        cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", "004512", null, "11010301")))
+                .andExpect(jsonPath("$.campos.pago-0").value("Elija el banco del voucher o de la transferencia."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(tarjeta, "35.00", "1", "40.00")))
                 .andExpect(jsonPath("$.campos.pago-0").value("Solo el efectivo lleva monto recibido."));
         cobrar(venta("01", null, null, "0", null, corte35, pago(efectivo, "35.00", null, "20.00")))
@@ -1099,6 +1110,25 @@ class VentaIT {
     @WithMockUser(roles = "CONTADOR")
     void elContadorNoCobra() throws Exception {
         mvc.perform(post("/api/ventas").contentType(MediaType.APPLICATION_JSON).content("{ }")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elBancoDelVoucherQuedaEnElPagoYElEfectivoVaSinBanco() throws Exception {
+        String r = cobrar(venta("01", null, null, "0", null, servicio(corte, "35.00", karla),
+                pago(tarjeta, "20.00", "A1B2C3", null, "1101030102") + ", " + pago(efectivo, "15.00", null, "20.00", BANCO)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int idVenta = JsonPath.read(r, "$.idVenta");
+        assertEquals(List.of("1101030102", "-"), jdbc.sql("""
+                        select coalesce(codigo_cuenta_banco, '-') from tb_pagos where id_venta = :v order by id_pago
+                        """).param("v", idVenta).query(String.class).list());
+
+        mvc.perform(get("/api/cuentas-banco").with(authentication(sesion)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigoCuenta").value(BANCO))
+                .andExpect(jsonPath("$[*].codigoCuenta").value(hasItem("1101030102")))
+                .andExpect(jsonPath("$[*].numero", everyItem(matchesPattern("^••••[0-9]{4}$"))))
+                .andExpect(jsonPath("$[*].nombre", everyItem(not(containsString("Cta")))));
     }
 
     String ventaSencilla() {

@@ -6,5 +6,6 @@ public record PagoRequest(
         Short idFormaPago,
         BigDecimal monto,
         String referencia,
-        BigDecimal montoRecibido
+        BigDecimal montoRecibido,
+        String codigoCuentaBanco
 ) {}
