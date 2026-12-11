@@ -31,19 +31,19 @@ public class ServicioController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<ServicioDetalleDTO> crear(@Valid @RequestBody ServicioRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ServicioDetalleDTO actualizar(@PathVariable int id, @Valid @RequestBody ServicioRequest dto) {
         return service.actualizar(id, dto);
     }
 
     @PatchMapping("/{id}/activo")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ServicioDetalleDTO cambiarActivo(@PathVariable int id, @Valid @RequestBody ActivoRequest dto) {
         return service.cambiarActivo(id, dto.activo());
     }

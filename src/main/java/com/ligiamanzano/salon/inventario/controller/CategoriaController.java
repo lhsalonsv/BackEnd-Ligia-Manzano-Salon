@@ -26,19 +26,19 @@ public class CategoriaController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<CategoriaDTO> crear(@Valid @RequestBody CategoriaRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public CategoriaDTO renombrar(@PathVariable int id, @Valid @RequestBody CategoriaRequest dto) {
         return service.renombrar(id, dto);
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.CATALOGOS)
     public ResponseEntity<Void> borrar(@PathVariable int id) {
         service.borrar(id);
         return ResponseEntity.noContent().build();

@@ -165,12 +165,14 @@ class ContabilizarComprasIT {
 
         enviar(sesionContador, post("/api/compras"), compra).andExpect(status().isCreated());
         enviar(sesionAuditor, post("/api/compras"), compra).andExpect(status().isForbidden());
-        enviar(sesionRecepcion, post("/api/compras"), compra).andExpect(status().isForbidden());
+        enviar(sesionRecepcion, post("/api/compras"), gasto(idProv, "0", null, linea("Tinta", "51010201", "6.00"))).andExpect(status().isCreated());
         leer(sesionAuditor, "/api/compras").andExpect(status().isOk());
         leer(sesionRecepcion, "/api/compras").andExpect(status().isOk());
 
         leer(sesionContador, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isOk());
         leer(sesionAuditor, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isForbidden());
+        leer(sesionRecepcion, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isOk());
+        enviar(sesionRecepcion, patch("/api/compras/0/cuentas"), "{ \"detalle\": [] }").andExpect(status().isForbidden());
 
         enviar(sesionAuditor, patch("/api/compras/0/cuentas"), "{ \"detalle\": [] }").andExpect(status().isNotFound());
     }
@@ -280,6 +282,5 @@ class ContabilizarComprasIT {
     void recepcionNoCambiaCuentas() throws Exception {
         mvc.perform(patch("/api/compras/1/cuentas").contentType(MediaType.APPLICATION_JSON).content("{ \"detalle\": [] }"))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/api/proveedores/1/ultima-cuenta")).andExpect(status().isForbidden());
     }
 }
