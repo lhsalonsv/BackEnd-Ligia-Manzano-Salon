@@ -88,6 +88,17 @@ public class ContingenciaService {
                 "El documento " + numeroControl + " quedó en contingencia: Hacienda no respondió");
     }
 
+    public String alEnvioNormal(int idDte, String jsonDte) {
+        String normal = conOperacion(jsonDte, false);
+        repo.volverAEnvioNormal(idDte, normal);
+        return normal;
+    }
+
+    public static boolean enContingencia(JsonNode documento) {
+        JsonNode identificacion = documento == null ? null : documento.get("identificacion");
+        return identificacion != null && identificacion.path("tipoModelo").asInt() == 2;
+    }
+
     public void cerrarSiAbierta() {
         repo.abierta().ifPresent(id -> {
             OffsetDateTime ahora = ahora();

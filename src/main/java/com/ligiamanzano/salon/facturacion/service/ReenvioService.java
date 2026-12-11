@@ -45,6 +45,7 @@ public class ReenvioService {
     private final DocumentoReceptor documentos;
     private final DteService dtes;
     private final VentaConsultaRepository ventas;
+    private final ContingenciaService contingencias;
 
     @Transactional
     public int corregir(int idDte, ReenvioRequest dto) {
@@ -54,6 +55,10 @@ public class ReenvioService {
         }
         if (vencido(idDte)) {
             throw new ConflictoException("Venció el plazo para corregir este documento (24 h).", "FUERA_DE_PLAZO", null);
+        }
+        if (ContingenciaService.enContingencia(json.readTree(d.json()))) {
+            contingencias.alEnvioNormal(idDte, d.json());
+            d = repo.bloquear(idDte).orElseThrow();
         }
         aplicar(d, dto);
         bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),

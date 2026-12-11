@@ -49,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1183,6 +1184,12 @@ class VentaIT {
         assertEquals("PENDIENTE", c.get("estado"));
         assertEquals(1L, contar("select count(*) from tb_bitacora where modulo = 'HACIENDA' and accion = 'CONTINGENCIA' and entidad_id = :n",
                 "n", numeroControl));
+        jdbc.sql("update tb_contingencias set f_inicio = f_inicio + 1 where id_contingencia = :c").param("c", c.get("id_contingencia")).update();
+        contingencias.pasarAContingencia(idDte, numeroControl, jsonDte);
+        assertEquals(1L, contar("""
+                select count(*) from tb_contingencias c join tb_dtes d on d.id_contingencia = c.id_contingencia
+                 where d.id_dte = :d and c.f_inicio = d.fec_emi and c.h_inicio = d.hor_emi
+                """, "d", idDte));
 
         String r2 = cobrar(ventaSencilla())
                 .andExpect(jsonPath("$.dte.estado").value("CONTINGENCIA"))
@@ -1223,6 +1230,21 @@ class VentaIT {
         assertEquals(true, String.valueOf(d.get("dte_firmado")).startsWith("firmado."));
         assertEquals("RECEPCION:-:-:Hacienda no respondió,LOTE:200:RECIBIDO:-,CONSULTA:200:PROCESADO:-", d.get("historial"));
         assertEquals("RECHAZADO", estadoDte(idDte2).get("estado"));
+
+        when(hacienda.recibirDte(anyString(), anyString(), anyInt(), anyString(), anyString()))
+                .thenReturn(Optional.of(procesado("2026REENVIODELOTE" + "0".repeat(23))));
+        reenviar(idDte2, sesion, "{\"receptor\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PROCESADO"));
+        ArgumentCaptor<String> reenviado = ArgumentCaptor.forClass(String.class);
+        verify(hacienda, atLeastOnce()).recibirDte(anyString(), anyString(), anyInt(), eq(codigo2), reenviado.capture());
+        String jsonReenviado = reenviado.getValue();
+        assertEquals("", EsquemasDte.errores(jsonReenviado));
+        assertEquals(1, (int) JsonPath.read(jsonReenviado, "$.identificacion.tipoModelo"));
+        assertEquals(1, (int) JsonPath.read(jsonReenviado, "$.identificacion.tipoOperacion"));
+        assertEquals(null, (Object) JsonPath.read(jsonReenviado, "$.identificacion.tipoContingencia"));
+        assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and tipo_modelo = 1 and tipo_operacion = 1 and tipo_contingencia is null",
+                "d", idDte2));
     }
 
     @Test
