@@ -60,6 +60,13 @@ public class ReenvioService {
             contingencias.alEnvioNormal(idDte, d.json());
             d = repo.bloquear(idDte).orElseThrow();
         }
+        if (DteService.NOTA_CREDITO.equals(d.tipoDte())) {
+            ObjectNode raiz = (ObjectNode) json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(d.json());
+            if (DteService.ivaSoloEnTributos(raiz)) {
+                repo.cambiarJson(idDte, json.writeValueAsString(raiz));
+                d = repo.bloquear(idDte).orElseThrow();
+            }
+        }
         aplicar(d, dto);
         bitacora.registrar(BitacoraService.HACIENDA, "REENVIAR", "DTE", d.numeroControl(),
                 "Se corrigió y se reenvió a Hacienda el documento " + d.numeroControl());

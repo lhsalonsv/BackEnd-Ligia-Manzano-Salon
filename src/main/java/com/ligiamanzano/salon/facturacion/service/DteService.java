@@ -13,7 +13,9 @@ import com.ligiamanzano.salon.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -227,6 +229,20 @@ public class DteService {
         return m;
     }
 
+    public static boolean ivaSoloEnTributos(ObjectNode notaCredito) {
+        boolean cambio = false;
+        List<JsonNode> conIva = new ArrayList<>();
+        notaCredito.path("cuerpoDocumento").forEach(conIva::add);
+        conIva.add(notaCredito.path("resumen"));
+        for (JsonNode n : conIva) {
+            if (n instanceof ObjectNode o && o.has("totalIva") && o.get("totalIva").decimalValue().signum() != 0) {
+                o.put("totalIva", CERO);
+                cambio = true;
+            }
+        }
+        return cambio;
+    }
+
     private static List<Map<String, Object>> cuerpoNotaCredito(List<Item> items, String codigoCcf) {
         List<Map<String, Object>> lineas = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
@@ -248,7 +264,7 @@ public class DteService {
             m.put("tributos", List.of(IVA));
             m.put("noGravado", CERO);
             m.put("ivaPerci", CERO);
-            m.put("totalIva", it.ivaItem());
+            m.put("totalIva", CERO);
             m.put("ivaRete", CERO);
             lineas.add(m);
         }
@@ -266,7 +282,7 @@ public class DteService {
         m.put("tributos", List.of(tributoIva(iva)));
         m.put("montoTotalOperacion", total);
         m.put("ivaPerci", CERO);
-        m.put("totalIva", iva);
+        m.put("totalIva", CERO);
         m.put("ivaRete", CERO);
         m.put("totalNoGravado", CERO);
         m.put("totalPagar", total);

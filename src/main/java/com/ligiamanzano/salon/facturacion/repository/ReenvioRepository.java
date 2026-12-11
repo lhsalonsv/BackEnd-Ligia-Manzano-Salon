@@ -37,6 +37,10 @@ public class ReenvioRepository {
                 .param("nombre", nombre).param("correo", correo).param("id", idDte).update();
     }
 
+    public void cambiarJson(int idDte, String json) {
+        jdbc.sql("update tb_dtes set json_dte = cast(:json as jsonb) where id_dte = :id").param("json", json).param("id", idDte).update();
+    }
+
     public void volverAPendiente(int idDte) {
         jdbc.sql("update tb_dtes set estado = 'PENDIENTE' where id_dte = :id").param("id", idDte).update();
     }
