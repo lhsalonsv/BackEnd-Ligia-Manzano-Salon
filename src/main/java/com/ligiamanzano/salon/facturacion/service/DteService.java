@@ -18,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -41,6 +42,7 @@ public class DteService {
     private static final String PENDIENTE = "PENDIENTE";
     private static final String IVA = "20";
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2);
+    private static final BigDecimal UNO_MAS_IVA = new BigDecimal("1.13");
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     public record Item(int tipoItem, String codigo, short uniMedida, String descripcion, int cantidad, BigDecimal precioUni,
@@ -400,10 +402,15 @@ public class DteService {
             m.put("tributos", factura ? null : List.of(IVA));
             m.put("psv", CERO);
             m.put("noGravado", CERO);
-            if (factura) m.put("ivaItem", it.ivaItem());
+            if (factura) m.put("ivaItem", ivaItem(it.ventaGravada(), it.ivaItem()));
             lineas.add(m);
         }
         return lineas;
+    }
+
+    static BigDecimal ivaItem(BigDecimal ventaGravada, BigDecimal iva) {
+        if (iva.signum() != 0 || ventaGravada.signum() <= 0) return iva;
+        return ventaGravada.subtract(ventaGravada.divide(UNO_MAS_IVA, 8, RoundingMode.HALF_UP));
     }
 
     private static Map<String, Object> resumen(boolean factura, BigDecimal totalGravada, BigDecimal totalDescu, BigDecimal iva,
