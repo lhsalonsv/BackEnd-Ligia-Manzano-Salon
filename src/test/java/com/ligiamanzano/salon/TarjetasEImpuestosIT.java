@@ -157,7 +157,7 @@ class TarjetasEImpuestosIT {
         ejercicio2099();
         jdbc.sql("""
                 update tb_config_contable
-                   set fecha_inicio = date '2099-01-01', cta_caja = '110101', cta_anticipo_iva = '110409', cta_proveedores = '21020101'
+                   set fecha_inicio = date '2099-01-01', cta_clientes = '11020101', cta_anticipo_iva = '110409', cta_proveedores = '21020101'
                  where id = 1
                 """).update();
         int idBanco = banco();
@@ -243,7 +243,9 @@ class TarjetasEImpuestosIT {
                 .andExpect(jsonPath("$.concepto").value("Liquidación " + numero))
                 .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '" + BANCO + "')].debe").value(contains(807.59)))
                 .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '110409')].debe").value(contains(14.91)))
-                .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '110101')].haber").value(contains(842.50)));
+                .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '21020101')].debe").value(contains(20.00)))
+                .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '11020101')].haber").value(contains(842.50)))
+                .andExpect(jsonPath("$.lineas[?(@.codigoCuenta == '110101')]").isEmpty());
         leer(LIQUIDACIONES, "desde", "2099-01-01", "hasta", "2099-01-31").andExpect(jsonPath("$.contenido[0].contabilizada").value(true));
 
         String yaContabilizada = "La liquidación " + numero + " ya está contabilizada: borre el borrador o anule la partida primero";
