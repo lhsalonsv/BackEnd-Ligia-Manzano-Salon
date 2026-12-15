@@ -30,6 +30,7 @@ public class LibrosIvaService {
                 repo.filas(Anexo.VENTAS_CONTRIBUYENTES, mes),
                 repo.filas(Anexo.CONSUMIDOR_FINAL, mes),
                 repo.filas(Anexo.COMPRAS, mes),
+                repo.filas(Anexo.ANTICIPOS, mes),
                 repo.filas(Anexo.ANULADOS, mes),
                 new PendientesDTO(repo.sinSello(mes, p.primerDiaDelSiguiente())));
     }
