@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ public class LiquidacionTarjetaService {
     private static final String ENTIDAD = "LIQUIDACION_TARJETA";
     private static final String ANULADA = "ANULADA";
     private static final String CUENTA_BANCOS = "110103";
+    private static final BigDecimal ANTICIPO = new BigDecimal("0.02");
     private static final DateTimeFormatter MES = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final LiquidacionTarjetaRepository repo;
@@ -123,6 +125,10 @@ public class LiquidacionTarjetaService {
         if (dto.montoSujeto().compareTo(dto.montoLiquidado()) > 0) {
             campos.put("montoSujeto", "No puede ser mayor que lo liquidado ($" + dto.montoLiquidado().setScale(2).toPlainString() + ").");
         }
+        BigDecimal anticipo = anticipo(dto.montoSujeto());
+        if (cero(dto.anticipoIva()).signum() != 0 && dto.anticipoIva().compareTo(anticipo) != 0) {
+            campos.put("anticipoIva", "Tiene que ser el 2 % del monto sujeto ($" + anticipo.toPlainString() + "), o 0 si el banco no lo retuvo.");
+        }
         if (dto.codigoGeneracion() != null) {
             repo.findFirstByCodigoGeneracion(UUID.fromString(dto.codigoGeneracion()))
                     .filter(otra -> !otra.getIdLiquidacion().equals(idLiquidacion))
@@ -152,6 +158,10 @@ public class LiquidacionTarjetaService {
             throw new ConflictoException("La liquidación " + t.getNumeroDocumento() + " es del mes "
                     + t.getPeriodoIva().format(MES) + ", que ya está cerrado en contabilidad.", "PERIODO_CERRADO", null);
         }
+    }
+
+    static BigDecimal anticipo(BigDecimal montoSujeto) {
+        return montoSujeto.multiply(ANTICIPO).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal cero(BigDecimal valor) {

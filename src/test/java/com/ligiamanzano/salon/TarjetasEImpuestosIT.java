@@ -188,6 +188,9 @@ class TarjetasEImpuestosIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.montoSujeto").value("No puede ser mayor que lo liquidado ($842.50)."))
                 .andExpect(jsonPath("$.campos.selloRecibido").doesNotExist());
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, null, "745.58", hoy, "2099-01-01", "842.50", "14.90", "13.56", "814.04", BANCO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.anticipoIva").value("Tiene que ser el 2 % del monto sujeto ($14.91), o 0 si el banco no lo retuvo."));
         cerrarMes2099(2);
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-02-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isBadRequest())
