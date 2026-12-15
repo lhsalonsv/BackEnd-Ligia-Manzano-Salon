@@ -32,11 +32,17 @@ public class LiquidacionTarjetaEntity {
     @Column(name = "codigo_generacion")
     private UUID codigoGeneracion;
 
+    @Column(name = "sello_recibido", length = 40)
+    private String selloRecibido;
+
     @Column(name = "periodo_iva", nullable = false)
     private LocalDate periodoIva;
 
     @Column(name = "monto_liquidado", nullable = false, precision = 12, scale = 2)
     private BigDecimal montoLiquidado;
+
+    @Column(name = "monto_sujeto", precision = 12, scale = 2)
+    private BigDecimal montoSujeto;
 
     @Column(name = "anticipo_iva", nullable = false, precision = 12, scale = 2)
     private BigDecimal anticipoIva;

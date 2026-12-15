@@ -11,6 +11,7 @@ public record LibrosIvaDTO(
         List<Map<String, Object>> ventasContribuyentes,
         List<Map<String, Object>> consumidorFinal,
         List<Map<String, Object>> compras,
+        List<Map<String, Object>> anticipos,
         List<Map<String, Object>> anulados,
         PendientesDTO pendientes
 ) {}

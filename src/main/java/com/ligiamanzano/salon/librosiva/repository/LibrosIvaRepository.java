@@ -23,6 +23,7 @@ public class LibrosIvaRepository {
         VENTAS_CONTRIBUYENTES("v_anexo_ventas_contribuyentes"),
         CONSUMIDOR_FINAL("v_anexo_ventas_consumidor_final"),
         COMPRAS("v_anexo_compras"),
+        ANTICIPOS("v_anexo_anticipo_iva"),
         ANULADOS("v_anexo_anulados");
 
         private final String vista;

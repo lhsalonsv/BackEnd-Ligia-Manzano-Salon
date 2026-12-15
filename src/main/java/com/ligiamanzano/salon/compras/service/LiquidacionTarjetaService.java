@@ -120,6 +120,9 @@ public class LiquidacionTarjetaService {
                 ? cuentas.problemaParaRegistrar(cuentaBanco)
                 : "Elija una cuenta de bancos (" + CUENTA_BANCOS + "…).";
         if (problemaCuenta != null) campos.put("codigoCuentaBanco", problemaCuenta);
+        if (dto.montoSujeto().compareTo(dto.montoLiquidado()) > 0) {
+            campos.put("montoSujeto", "No puede ser mayor que lo liquidado ($" + dto.montoLiquidado().setScale(2).toPlainString() + ").");
+        }
         if (dto.codigoGeneracion() != null) {
             repo.findFirstByCodigoGeneracion(UUID.fromString(dto.codigoGeneracion()))
                     .filter(otra -> !otra.getIdLiquidacion().equals(idLiquidacion))
@@ -159,9 +162,11 @@ public class LiquidacionTarjetaService {
         t.setFecha(dto.fecha());
         t.setIdProveedor(dto.idProveedor());
         t.setNumeroDocumento(dto.numeroDocumento().trim());
-        t.setCodigoGeneracion(dto.codigoGeneracion() == null ? null : UUID.fromString(dto.codigoGeneracion()));
+        t.setCodigoGeneracion(UUID.fromString(dto.codigoGeneracion()));
+        t.setSelloRecibido(Texto.mayusculas(dto.selloRecibido()));
         t.setPeriodoIva(dto.periodoIva());
         t.setMontoLiquidado(dto.montoLiquidado().setScale(2));
+        t.setMontoSujeto(dto.montoSujeto().setScale(2));
         t.setAnticipoIva(cero(dto.anticipoIva()).setScale(2));
         t.setComisionTotal(cero(dto.comisionTotal()).setScale(2));
         t.setMontoDepositado(dto.montoDepositado().setScale(2));
@@ -175,8 +180,10 @@ public class LiquidacionTarjetaService {
         datos.put("idProveedor", t.getIdProveedor());
         datos.put("numeroDocumento", t.getNumeroDocumento());
         datos.put("codigoGeneracion", t.getCodigoGeneracion() == null ? null : t.getCodigoGeneracion().toString());
+        datos.put("selloRecibido", t.getSelloRecibido());
         datos.put("periodoIva", t.getPeriodoIva());
         datos.put("montoLiquidado", t.getMontoLiquidado());
+        datos.put("montoSujeto", t.getMontoSujeto());
         datos.put("anticipoIva", t.getAnticipoIva());
         datos.put("comisionTotal", t.getComisionTotal());
         datos.put("montoDepositado", t.getMontoDepositado());

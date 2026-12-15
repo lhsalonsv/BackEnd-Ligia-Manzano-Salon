@@ -114,12 +114,23 @@ class TarjetasEImpuestosIT {
 
     static String liquidacion(int idBanco, String numero, String codigo, String fecha, String periodo,
                               String liquidado, String anticipo, String comision, String depositado, String cuenta) {
+        String sujeto = new BigDecimal(liquidado).divide(new BigDecimal("1.13"), 2, java.math.RoundingMode.HALF_UP).toPlainString();
+        return liquidacion(idBanco, numero, codigo == null ? UUID.randomUUID().toString() : codigo, null, sujeto,
+                fecha, periodo, liquidado, anticipo, comision, depositado, cuenta);
+    }
+
+    static String liquidacion(int idBanco, String numero, String codigo, String sello, String sujeto, String fecha, String periodo,
+                              String liquidado, String anticipo, String comision, String depositado, String cuenta) {
         return """
-                { "fecha": "%s", "idProveedor": %d, "numeroDocumento": %s, "codigoGeneracion": %s, "periodoIva": "%s",
-                  "montoLiquidado": %s, "anticipoIva": %s, "comisionTotal": %s, "montoDepositado": %s,
+                { "fecha": "%s", "idProveedor": %d, "numeroDocumento": %s, "codigoGeneracion": %s, "selloRecibido": %s, "periodoIva": "%s",
+                  "montoLiquidado": %s, "montoSujeto": %s, "anticipoIva": %s, "comisionTotal": %s, "montoDepositado": %s,
                   "codigoCuentaBanco": "%s", "idCompraComision": null }
-                """.formatted(fecha, idBanco, numero == null ? "null" : "\"" + numero + "\"",
-                codigo == null ? "null" : "\"" + codigo + "\"", periodo, liquidado, anticipo, comision, depositado, cuenta);
+                """.formatted(fecha, idBanco, texto(numero), texto(codigo), texto(sello), periodo, liquidado, sujeto,
+                anticipo, comision, depositado, cuenta);
+    }
+
+    static String texto(String valor) {
+        return valor == null ? "null" : "\"" + valor + "\"";
     }
 
     void aEnero2099(int idLiquidacion) {
@@ -165,6 +176,18 @@ class TarjetasEImpuestosIT {
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", "110101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.codigoCuentaBanco").value("Elija una cuenta de bancos (110103…)."));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, null, "2099-01-15", null, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.codigoGeneracion").value("Escriba el código de generación"))
+                .andExpect(jsonPath("$.campos.selloRecibido").value("El sello tiene 40 letras y números"))
+                .andExpect(jsonPath("$.campos.montoSujeto").value("Escriba el monto sujeto"));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, null, "0", hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.montoSujeto").value("Tiene que ser mayor que 0"));
+        enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, "", "842.51", hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.montoSujeto").value("No puede ser mayor que lo liquidado ($842.50)."))
+                .andExpect(jsonPath("$.campos.selloRecibido").doesNotExist());
         cerrarMes2099(2);
         enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-02-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andExpect(status().isBadRequest())
@@ -175,9 +198,12 @@ class TarjetasEImpuestosIT {
                 .andExpect(jsonPath("$.mensaje").value("El monto depositado tiene que ser lo liquidado menos el anticipo y la comisión: $814.03."))
                 .andExpect(jsonPath("$.campos.montoDepositado").exists());
 
-        int id = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
+        String sello = "2026cb47c995f3c84aa5bbd01f13a02159b8" + "%04d".formatted(Long.parseLong(sufijo) % 10000);
+        int id = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, numero, codigo, " " + sello + " ", "745.58", hoy, "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
                 .andDo(print())
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.selloRecibido").value(sello.toUpperCase()))
+                .andExpect(jsonPath("$.montoSujeto").value(745.58))
                 .andExpect(jsonPath("$.nombreProveedor").value("Banco Prueba " + sufijo))
                 .andExpect(jsonPath("$.codigoGeneracion").value(codigo))
                 .andExpect(jsonPath("$.periodoIva").value("2099-01-01"))
@@ -197,6 +223,8 @@ class TarjetasEImpuestosIT {
         enviar(put(LIQUIDACIONES + "/" + id), liquidacion(idBanco, numero, codigo, hoy, "2099-01-01", "842.50", "14.91", "20.00", "807.59", BANCO))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.comisionTotal").value(20.00))
+                .andExpect(jsonPath("$.selloRecibido").isEmpty())
+                .andExpect(jsonPath("$.montoSujeto").value(745.58))
                 .andExpect(jsonPath("$.montoDepositado").value(807.59));
         aEnero2099(id);
         assertEquals(1L, jdbc.sql("""
@@ -307,6 +335,13 @@ class TarjetasEImpuestosIT {
         ResultActions despues = leer(ruta).andExpect(status().isOk());
         assertEquals(anticipo.add(new BigDecimal("14.91")), monto(despues, "$.anticipoIva"));
         assertEquals(credito.add(new BigDecimal("13.00")), monto(despues, "$.creditoFiscal"));
+        String fila = "$.anticipos[?(@.numeroLiquidacion == 'LIQ-F" + sufijo + "')]";
+        leer("/api/libros-iva", "periodo", periodo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(fila + ".montoSujeto").value(contains(745.58)))
+                .andExpect(jsonPath(fila + ".anticipoIva").value(contains(14.91)))
+                .andExpect(jsonPath(fila + ".serie").value(contains("")))
+                .andExpect(jsonPath(fila + ".lineaCsv", hasSize(1)));
 
         leer("/api/libros-iva/2026-13/resumen-f07")
                 .andExpect(status().isBadRequest())
