@@ -43,6 +43,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.mockito.ArgumentCaptor;
 
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1537,6 +1538,9 @@ class VentaIT {
         assertEquals("876543210", JsonPath.read(json, "$.receptor.numDocumento"));
         assertEquals(1L, contar("select count(*) from tb_dtes where id_dte = :d and receptor_tipo_documento = '13' and receptor_num_documento = '876543210'",
                 "d", idDte));
+        byte[] pdf = pdfs.generar(dteConsulta.obtener(idDte), Map.of((short) 59, "Unidad"));
+        String texto = new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(pdf)).getTextFromPage(1);
+        assertTrue(texto.contains("87654321-0"), texto);
     }
 
     ResultActions correo(int idDte, Authentication quien, String json) throws Exception {

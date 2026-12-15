@@ -159,7 +159,8 @@ public class DtePdfService {
         if (nit != null && !nit.isEmpty()) {
             par(t, nit.replaceAll("\\D", "").length() == 9 ? "DUI" : "NIT", nitConGuiones(nit));
         } else if (r.get("numDocumento") != null) {
-            par(t, TIPO_DOCUMENTO.getOrDefault(texto(r.get("tipoDocumento")), "Documento"), r.get("numDocumento"));
+            String tipo = texto(r.get("tipoDocumento"));
+            par(t, TIPO_DOCUMENTO.getOrDefault(tipo, "Documento"), "13".equals(tipo) ? nitConGuiones(texto(r.get("numDocumento"))) : r.get("numDocumento"));
         } else {
             par(t, "Documento", null);
         }
