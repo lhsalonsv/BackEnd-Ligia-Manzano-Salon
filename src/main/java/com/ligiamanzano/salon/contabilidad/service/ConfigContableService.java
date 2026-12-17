@@ -90,6 +90,7 @@ public class ConfigContableService {
         c.put("ctaPagoCuenta", Texto.limpio(dto.ctaPagoCuenta()));
         c.put("ctaPagoCuentaPorPagar", Texto.limpio(dto.ctaPagoCuentaPorPagar()));
         c.put("ctaSueldos", Texto.limpio(dto.ctaSueldos()));
+        c.put("ctaVacaciones", Texto.limpio(dto.ctaVacaciones()));
         c.put("ctaComisiones", Texto.limpio(dto.ctaComisiones()));
         c.put("ctaIsssLaboral", Texto.limpio(dto.ctaIsssLaboral()));
         c.put("ctaAfpLaboral", Texto.limpio(dto.ctaAfpLaboral()));
@@ -124,6 +125,7 @@ public class ConfigContableService {
         c.setCtaPagoCuenta(cuentas.get("ctaPagoCuenta"));
         c.setCtaPagoCuentaPorPagar(cuentas.get("ctaPagoCuentaPorPagar"));
         c.setCtaSueldos(cuentas.get("ctaSueldos"));
+        c.setCtaVacaciones(cuentas.get("ctaVacaciones"));
         c.setCtaComisiones(cuentas.get("ctaComisiones"));
         c.setCtaIsssLaboral(cuentas.get("ctaIsssLaboral"));
         c.setCtaAfpLaboral(cuentas.get("ctaAfpLaboral"));
@@ -168,6 +170,7 @@ public class ConfigContableService {
                 c.getCtaPagoCuenta(),
                 c.getCtaPagoCuentaPorPagar(),
                 c.getCtaSueldos(),
+                c.getCtaVacaciones(),
                 c.getCtaComisiones(),
                 c.getCtaIsssLaboral(),
                 c.getCtaAfpLaboral(),

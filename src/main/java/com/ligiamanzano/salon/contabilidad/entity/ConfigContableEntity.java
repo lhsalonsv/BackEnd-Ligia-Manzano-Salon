@@ -107,6 +107,9 @@ public class ConfigContableEntity {
     @Column(name = "cta_sueldos", length = 12)
     private String ctaSueldos;
 
+    @Column(name = "cta_vacaciones", length = 12)
+    private String ctaVacaciones;
+
     @Column(name = "cta_comisiones", length = 12)
     private String ctaComisiones;
 
