@@ -260,11 +260,11 @@ class ContabilizarComprasIT {
                   "fechaInicio": "2026-12-01", "ctaCaja": "110101", "ctaIngresoVentas": "61010107", "ctaComprasProductos": null,
                   "ctaIvaDebitoCcf": "210701", "ctaIvaDebitoCf": "210702", "ctaIvaCredito": "110401", "ctaIvaPercibido": null,
                   "ctaIvaRetenido": null, "ctaAnticipoIva": null, "ctaRemanenteIva": null, "ctaIvaPorPagar": null, "ctaPagoCuenta": null,
-                  "ctaPagoCuentaPorPagar": null, "ctaSueldos": null, "ctaComisiones": null, "ctaIsssLaboral": null, "ctaAfpLaboral": null,
+                  "ctaPagoCuentaPorPagar": null, "ctaSueldos": null, "ctaVacaciones": "110101", "ctaComisiones": null, "ctaIsssLaboral": null, "ctaAfpLaboral": null,
                   "ctaRentaRetenida": null, "ctaOtrosDescuentos": null, "ctaSalariosPorPagar": null,
                   "ctaCapitalSocial": "3101", "ctaGastoIsr": "53" }
                 """;
-        enviar(sesionContador, put("/api/contabilidad/configuracion"), config.replace("\"110101\"", "\"1101\"").replace("\"53\"", "\"5399\""))
+        enviar(sesionContador, put("/api/contabilidad/configuracion"), config.replace("\"ctaCaja\": \"110101\"", "\"ctaCaja\": \"1101\"").replace("\"53\"", "\"5399\""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.ctaCaja").value("La cuenta 1101 no acepta movimiento."))
                 .andExpect(jsonPath("$.campos.ctaGastoIsr").value("No existe esa cuenta."));
@@ -273,7 +273,8 @@ class ContabilizarComprasIT {
                 .andExpect(jsonPath("$.fechaInicio").value("2026-12-01"))
                 .andExpect(jsonPath("$.ctaCapitalSocial").value("3101"))
                 .andExpect(jsonPath("$.ctaGastoIsr").value("53"))
-                .andExpect(jsonPath("$.ctaSueldos").value(nullValue()));
+                .andExpect(jsonPath("$.ctaSueldos").value(nullValue()))
+                .andExpect(jsonPath("$.ctaVacaciones").value("110101"));
         assertEquals("53", jdbc.sql("select cta_gasto_isr from tb_config_contable where id = 1").query(String.class).single());
     }
 

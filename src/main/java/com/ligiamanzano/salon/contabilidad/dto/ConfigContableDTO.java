@@ -33,6 +33,7 @@ public record ConfigContableDTO(
         String ctaPagoCuenta,
         String ctaPagoCuentaPorPagar,
         String ctaSueldos,
+        String ctaVacaciones,
         String ctaComisiones,
         String ctaIsssLaboral,
         String ctaAfpLaboral,
