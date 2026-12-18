@@ -32,6 +32,7 @@ public final class Peps {
         //Lista para anotar de qué lotes se sacará la mercancía y lleva un contador de cuánto falta por completar
         List<Salida> salidas = new ArrayList<>();
         int falta = cantidad;
+        //Los lotes vienen del más viejo al más nuevo, así sale primero lo que entró primero
         for (LoteDisponible lote : lotes) {
             if (falta == 0) break;
             int toma = Math.min(falta, lote.disponible());

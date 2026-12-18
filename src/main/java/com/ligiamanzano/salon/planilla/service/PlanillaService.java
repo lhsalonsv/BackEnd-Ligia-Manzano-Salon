@@ -115,6 +115,7 @@ public class PlanillaService {
             throw new ConflictoException("A " + f.nombre() + " los descuentos le pasan de lo devengado: revise sus ajustes.", "LIQUIDO_NEGATIVO", null);
         });
         TotalesPlanillaDTO totales = totales(filas);
+        //El frontend manda el total que la persona revisó; si ya no cuadra es que algo cambió, y no se cierra a ciegas
         if (totales.liquido().compareTo(totalLiquido) != 0) {
             throw new ConflictoException("La planilla cambió mientras la revisaba (una venta o una anulación). Revise los montos nuevos y cierre otra vez.",
                     "PLANILLA_CAMBIO", null);
