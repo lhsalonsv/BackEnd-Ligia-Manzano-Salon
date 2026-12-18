@@ -94,6 +94,7 @@ public class PlanillaConsultaRepository {
                 .param("inicio", inicio)
                 .param("fin", fin)
                 .update();
+        //Bloquea la fila hasta el commit para que dos personas no cierren la misma quincena a la vez
         return jdbc.sql("select id_planilla from tb_planillas where periodo_inicio = :inicio for update")
                 .param("inicio", inicio)
                 .query(Integer.class)
@@ -234,6 +235,7 @@ public class PlanillaConsultaRepository {
     }
 
     public void reabrir(int idPlanilla) {
+        //Primero se pasa a ABIERTA: la base no deja tocar el detalle ni las comisiones de una planilla cerrada
         jdbc.sql("""
                         update tb_planillas
                            set estado = 'ABIERTA', total_devengado = null, total_liquido = null, cerrada_por = null, cerrada_en = null
@@ -277,6 +279,7 @@ public class PlanillaConsultaRepository {
     }
 
     public void bloquearPrestacion(String tipo, int anio) {
+        //Candado de PostgreSQL que se suelta con el commit: evita pagar dos veces el mismo aguinaldo o Quincena 25
         jdbc.sql("select pg_advisory_xact_lock(hashtext(:clave))").param("clave", "prestacion/" + tipo + "/" + anio)
                 .query((rs, n) -> null).optional();
     }

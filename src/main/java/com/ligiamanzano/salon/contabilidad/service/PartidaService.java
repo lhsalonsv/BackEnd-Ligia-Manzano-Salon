@@ -118,6 +118,7 @@ public class PartidaService {
             throw new OperacionInvalidaException("Revise los campos marcados", "DATOS_INVALIDOS",
                     Map.of("fecha", "La anulación no puede tener fecha anterior a la partida (" + DIA.format(p.getFecha()) + ")."));
         }
+        //Una partida aplicada no se borra: la base crea otra con los cargos y abonos al revés
         int idInversa = consultas.anular(idPartida, UsuarioActual.id(), Texto.limpio(dto.motivo()), dto.fecha());
         PartidaDetalleDTO inversa = obtener(idInversa);
         bitacora.registrar(BitacoraService.CONTABILIDAD, "ANULAR", ENTIDAD, idPartida,

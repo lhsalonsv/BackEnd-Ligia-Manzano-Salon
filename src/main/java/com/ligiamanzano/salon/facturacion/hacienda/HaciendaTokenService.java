@@ -78,6 +78,7 @@ public class HaciendaTokenService {
     }
 
     private synchronized Optional<String> pedir(String ambiente) {
+        //Se revisa otra vez: si otro hilo ya pidió el token mientras este esperaba, se usa ese
         Token t = tokens.get(ambiente);
         if (t != null && t.vence().isAfter(Instant.now())) return Optional.of(t.valor());
         MultiValueMap<String, String> datos = new LinkedMultiValueMap<>();

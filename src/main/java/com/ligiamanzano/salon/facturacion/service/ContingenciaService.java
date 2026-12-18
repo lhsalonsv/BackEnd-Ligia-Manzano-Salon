@@ -129,6 +129,7 @@ public class ContingenciaService {
         }
         Optional<Integer> abierta = tx.execute(s -> repo.abierta());
         if (abierta != null && abierta.isPresent()) {
+            //La contingencia se cierra solo cuando Hacienda vuelve a responder; después van el evento y luego los lotes
             if (!hacienda.enLinea(dtes.emisorParaFacturar().ambiente())) return;
             ejecutar(this::cerrarSiAbierta);
         }

@@ -61,6 +61,7 @@ public final class CalculoDescuentosLey {
 
     public static int diasTrabajados(LocalDate fechaIngreso, LocalDate fechaBaja, LocalDate inicio, LocalDate fin) {
         if (fechaIngreso.isAfter(fin) || (fechaBaja != null && fechaBaja.isBefore(inicio))) return 0;
+        //La quincena siempre vale 15 días aunque el mes tenga 28 o 31; se restan los días antes del ingreso y después de la baja
         int antes = fechaIngreso.isAfter(inicio) ? posicion(fechaIngreso, inicio) - 1 : 0;
         int despues = fechaBaja != null && fechaBaja.isBefore(fin) ? DIAS_QUINCENA - posicion(fechaBaja, inicio) : 0;
         return Math.max(0, DIAS_QUINCENA - antes - despues);
@@ -71,6 +72,7 @@ public final class CalculoDescuentosLey {
     }
 
     public static BigDecimal rentaQuincenal(BigDecimal gravado) {
+        //Cada tramo es: hasta cuánto aplica, la cuota fija, el porcentaje y desde dónde se cuenta el exceso
         for (BigDecimal[] tramo : TRAMOS_RENTA) {
             if (tramo[0] == null || gravado.compareTo(tramo[0]) <= 0) {
                 BigDecimal exceso = gravado.subtract(tramo[3]).max(BigDecimal.ZERO);
@@ -91,6 +93,7 @@ public final class CalculoDescuentosLey {
         BigDecimal vacacion = ajuste != null && ajuste.conVacacion() ? recargoVacacion(e.sueldoBaseMensual()) : centavos(BigDecimal.ZERO);
         BigDecimal devengado = centavos(salario.add(vacacion).add(comisiones));
         BigDecimal cotiza = devengado.max(BigDecimal.ZERO);
+        //El ISSS se cobra hasta la mitad del tope mensual por ser quincena; la AFP no tiene tope. La renta se saca de lo que queda
         BigDecimal isss = e.cotizaIsss()
                 ? centavos(cotiza.min(reglas.isssTopeMensual().divide(DOS)).multiply(reglas.isssEmpleadoPct()).divide(CIEN))
                 : centavos(BigDecimal.ZERO);
@@ -111,6 +114,7 @@ public final class CalculoDescuentosLey {
         int dias = (int) ChronoUnit.DAYS.between(desde, corte);
         if (dias <= 0) return null;
         boolean completo = cumplio(fechaIngreso, 1, corte);
+        //Menos de un año: proporcional a los días. De 1 a 3 años 15 días de salario, de 3 a 10 años 19 y de 10 en adelante 21
         BigDecimal factor = !completo ? centavos(BigDecimal.valueOf(dias).multiply(QUINCE).divide(DIAS_ANIO, 10, RoundingMode.HALF_UP))
                 : cumplio(fechaIngreso, 10, corte) ? BigDecimal.valueOf(21)
                 : cumplio(fechaIngreso, 3, corte) ? BigDecimal.valueOf(19)

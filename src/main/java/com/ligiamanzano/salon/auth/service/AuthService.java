@@ -57,12 +57,14 @@ public class AuthService {
         Instant ahora = Instant.now();
 
         if (u == null) {
+            //Compara con un hash falso para que tarde lo mismo que con un usuario real y no se note cuáles existen
             encoder.matches(req.contrasena(), hashFalso);
             bitacora.registrarSinSesion(null, BitacoraService.SEGURIDAD, "USUARIO_INEXISTENTE", null, null,
                     "Intentó entrar con un usuario que no existe: " + recortar(nombre, 50));
             throw new CredencialesInvalidasException();
         }
 
+        //Con la cuenta bloqueada ni se revisa la contraseña, aunque sea la correcta
         if (u.getBloqueadoHasta() != null && u.getBloqueadoHasta().isAfter(ahora)) {
             bitacora.registrarSinSesion(null, BitacoraService.SEGURIDAD, "ENTRADA_BLOQUEADA", USUARIO, u.getIdUsuario(),
                     "Intentó entrar a " + u.getNombreUsuario() + " con la cuenta bloqueada");
@@ -73,6 +75,7 @@ public class AuthService {
             short intentos = (short) (u.getIntentosFallidos() + 1);
             if (intentos >= props.intentosMaximos()) {
                 u.setBloqueadoHasta(ahora.plus(props.bloqueo()));
+                //El contador vuelve a 0 para que al terminar el bloqueo tenga otra vez todos los intentos
                 u.setIntentosFallidos((short) 0);
                 bitacora.registrarSinSesion(null, BitacoraService.SEGURIDAD, "CUENTA_BLOQUEADA", USUARIO, u.getIdUsuario(),
                         "Bloqueó " + u.getNombreUsuario() + " " + props.bloqueo().toMinutes() + " minutos por "

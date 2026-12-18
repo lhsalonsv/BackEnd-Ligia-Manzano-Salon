@@ -65,6 +65,7 @@ public class SesionService {
             return Optional.empty();
         }
 
+        //La actividad se guarda como mucho una vez por minuto, para no escribir en la base en cada petición
         if (s.getUltimaActividad().plus(ACTUALIZAR_ACTIVIDAD_CADA).isBefore(ahora)) {
             s.setUltimaActividad(ahora);
         }

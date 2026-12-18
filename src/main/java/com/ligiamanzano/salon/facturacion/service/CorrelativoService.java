@@ -20,6 +20,7 @@ public class CorrelativoService {
                         """)
                 .param("e", idEmisor).param("c", codEstable).param("a", anio)
                 .update();
+        //El update suma y devuelve el número en un solo paso, así dos ventas al mismo tiempo nunca reciben el mismo
         return jdbc.sql("""
                         update tb_correlativos_dte
                            set ultimo_numero = ultimo_numero + 1
