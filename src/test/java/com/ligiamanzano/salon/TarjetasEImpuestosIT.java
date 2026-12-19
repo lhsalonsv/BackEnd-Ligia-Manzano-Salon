@@ -281,9 +281,14 @@ class TarjetasEImpuestosIT {
         enviar(post("/api/contabilidad/impuestos/2099/13"), "")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.mes").value("El mes va de 1 a 12."));
-        sinDejarRastro(post("/api/contabilidad/impuestos/2099/1"), "")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.mensaje").value("El mes 1/2099 no tiene IVA ni ingresos que liquidar"));
+        //El remanente que deje una liquidación real de development pasa a todos los meses siguientes.
+        BigDecimal remanente = jdbc.sql("select remanente_anterior from fn_resumen_iva(2099::smallint, 1::smallint)")
+                .query(BigDecimal.class).single();
+        if (remanente.signum() == 0) {
+            sinDejarRastro(post("/api/contabilidad/impuestos/2099/1"), "")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.mensaje").value("El mes 1/2099 no tiene IVA ni ingresos que liquidar"));
+        }
 
         int idBanco = banco();
         int idLiquidacion = valor(enviar(post(LIQUIDACIONES), liquidacion(idBanco, "LIQ-I" + sufijo, null, Fechas.hoy().toString(), "2099-01-01", "842.50", "14.91", "13.56", "814.03", BANCO))
@@ -298,7 +303,8 @@ class TarjetasEImpuestosIT {
                 .andExpect(jsonPath("$.fecha").value("2099-01-31"))
                 .andExpect(jsonPath("$.concepto").value("Liquidación de IVA y pago a cuenta de 01/2099"))
                 .andExpect(jsonPath("$.lineas[?(@.concepto == 'Anticipo a cuenta 2 %% (casilla 161)')].haber").value(contains(14.91)))
-                .andExpect(jsonPath("$.lineas[?(@.concepto == 'Remanente para el mes siguiente')].debe").value(contains(14.91)));
+                .andExpect(jsonPath("$.lineas[?(@.concepto == 'Remanente para el mes siguiente')].debe")
+                        .value(contains(new BigDecimal("14.91").add(remanente).doubleValue())));
         sinDejarRastro(post("/api/contabilidad/impuestos/2099/1"), "")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("El mes 1/2099 ya tiene su partida de impuestos (bórrela si está en borrador, o anúlela)"));
