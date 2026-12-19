@@ -21,6 +21,9 @@ import com.ligiamanzano.salon.personal.repository.EspecialidadRepository;
 import com.ligiamanzano.salon.personal.repository.HorarioEmpleadoRepository;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioActual;
+import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
+import com.ligiamanzano.salon.usuarios.repository.UsuarioRepository;
+import com.ligiamanzano.salon.usuarios.service.SesionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +50,8 @@ public class EmpleadoService {
     private final EmpleadoConsultaRepository consultas;
     private final ConfiguracionService configuracion;
     private final BitacoraService bitacora;
+    private final UsuarioRepository usuarioRepo;
+    private final SesionService sesionService;
 
     public EmpleadosRespuestaDTO listar() {
         QuincenaDTO quincena = quincenaActual();
@@ -106,6 +111,7 @@ public class EmpleadoService {
         if (fechaBaja.isAfter(Fechas.hoy())) {
             throw errorDeCampo("fechaBaja", "No se programan bajas a futuro.");
         }
+        UsuarioEntity usuario = usuarioActivoDe(e);
         Map<String, Object> antes = datosBitacora(convertirADTO(e));
         e.setFechaBaja(fechaBaja);
         e.setActivo(false);
@@ -113,7 +119,32 @@ public class EmpleadoService {
         EmpleadoFichaDTO ficha = convertirADTO(e);
         bitacora.registrarCambios(BitacoraService.EMPLEADOS, "DAR_DE_BAJA", ENTIDAD, idEmpleado,
                 "Dio de baja a " + nombreCompleto(e) + " desde el " + fechaBaja.format(FECHA), antes, datosBitacora(ficha));
+        if (usuario != null) {
+            desactivarUsuario(usuario, e);
+        }
         return ficha;
+    }
+
+    private UsuarioEntity usuarioActivoDe(EmpleadoEntity e) {
+        if (e.getIdUsuario() == null) return null;
+        UsuarioEntity u = usuarioRepo.findById(e.getIdUsuario()).orElse(null);
+        if (u == null || !u.isActivo()) return null;
+        if (u.getIdUsuario() == UsuarioActual.id()) {
+            throw new OperacionInvalidaException("No puede dar de baja al empleado de su propio usuario.");
+        }
+        if (u.getIdRol() == Rol.ADMINISTRADOR.getId() && usuarioRepo.countByIdRolAndActivoTrue(Rol.ADMINISTRADOR.getId()) <= 1) {
+            throw new OperacionInvalidaException("El sistema tiene que quedar con al menos un administrador activo.");
+        }
+        return u;
+    }
+
+    //Con la baja, el usuario del empleado deja de entrar y se cierran sus sesiones abiertas.
+    private void desactivarUsuario(UsuarioEntity u, EmpleadoEntity e) {
+        u.setActivo(false);
+        sesionService.revocarTodas(u.getIdUsuario(), "DESACTIVADO");
+        bitacora.registrarCambios(BitacoraService.USUARIOS, "DESACTIVAR", "USUARIO", u.getIdUsuario(),
+                "Desactivó al usuario " + u.getNombreUsuario() + " por la baja de " + nombreCompleto(e),
+                Map.of("activo", true), Map.of("activo", false));
     }
 
     @Transactional
