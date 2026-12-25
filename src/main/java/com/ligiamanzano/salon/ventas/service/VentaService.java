@@ -7,6 +7,7 @@ import com.ligiamanzano.salon.caja.service.CajaService;
 import com.ligiamanzano.salon.caja.service.CuentaBancoService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
+import com.ligiamanzano.salon.common.util.Fechas;
 import com.ligiamanzano.salon.common.util.Texto;
 import com.ligiamanzano.salon.configuracion.entity.FormaPagoEntity;
 import com.ligiamanzano.salon.configuracion.repository.FormaPagoRepository;
@@ -15,6 +16,10 @@ import com.ligiamanzano.salon.facturacion.service.DteService;
 import com.ligiamanzano.salon.inventario.service.InventarioService;
 import com.ligiamanzano.salon.planilla.entity.ComisionEntity;
 import com.ligiamanzano.salon.planilla.repository.ComisionRepository;
+import com.ligiamanzano.salon.promociones.service.PromocionCalculo;
+import com.ligiamanzano.salon.promociones.service.PromocionCalculo.Articulo;
+import com.ligiamanzano.salon.promociones.service.PromocionCalculo.Promocion;
+import com.ligiamanzano.salon.promociones.service.PromocionService;
 import com.ligiamanzano.salon.security.UsuarioActual;
 import com.ligiamanzano.salon.ventas.dto.DteVentaDTO;
 import com.ligiamanzano.salon.ventas.dto.LineaVentaRequest;
@@ -41,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -53,11 +59,16 @@ public class VentaService {
     private static final int CANTIDAD_MAX = 9999;
     private static final int MOTIVO_MAX = 100;
     private static final int REFERENCIA_MAX = 40;
+    private static final String PORCENTAJE = "PORCENTAJE";
+    private static final String MONTO = "MONTO";
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2);
 
     private record LineaRevisada(LineaVentaRequest pedido, String nombre, String codigo, short codUnidadMedida, Producto producto,
-                                 Empleada empleada) {}
+                                 BigDecimal precioCatalogo, Articulo articulo, Empleada empleada) {}
+
+    //montos con IVA; total es la promoción más el descuento a mano
+    private record DescuentoLinea(Promocion promocion, BigDecimal dePromocion, BigDecimal total, BigDecimal pct, String motivo) {}
 
     private final VentaRepository repo;
     private final DetalleVentaRepository detalleRepo;
@@ -71,6 +82,7 @@ public class VentaService {
     private final CajaService cajas;
     private final CitaService citas;
     private final DteService dtes;
+    private final PromocionService promociones;
     private final BitacoraService bitacora;
 
     @Transactional
@@ -84,20 +96,28 @@ public class VentaService {
         BigDecimal ivaPct = parametros.numero(ParametroService.IVA_PCT);
 
         Resultado calculo = null;
+        List<DescuentoLinea> descuentos = null;
+        String motivoVenta = Texto.limpio(dto.motivoDescuento());
+        boolean porLinea = dto.detalle() != null && dto.detalle().stream().anyMatch(LineaVentaRequest::traeDescuento);
         if (tipoValido && !campos.containsKey("lineas") && lineas.size() == sizeDe(dto.detalle())) {
             List<Entrada> entradas = lineas.stream()
                     .map(l -> new Entrada(l.pedido().precioUnitario(), l.pedido().cantidad()))
                     .toList();
             BigDecimal bruto = VentaCalculo.calcular(tipo, entradas, CERO, ivaPct).bruto();
             BigDecimal descuento = dto.descuento() == null ? CERO : dto.descuento();
-            String motivo = Texto.limpio(dto.motivoDescuento());
-            if (descuento.signum() < 0 || descuento.scale() > 2) {
+            if (porLinea && descuento.signum() != 0) {
+                campos.put("descuento", "El descuento va en cada línea o en toda la venta, no en los dos.");
+            } else if (porLinea) {
+                descuentos = descuentosPorLinea(lineas, campos);
+                calculo = VentaCalculo.calcularPorLinea(tipo, entradas, descuentos.stream().map(DescuentoLinea::total).toList(), ivaPct);
+                motivoVenta = unirMotivos(descuentos);
+            } else if (descuento.signum() < 0 || descuento.scale() > 2) {
                 campos.put("descuento", "No puede ser negativo, con hasta 2 decimales.");
             } else if (descuento.compareTo(bruto) > 0) {
                 campos.put("descuento", "No puede pasar de $" + bruto.toPlainString() + ".");
             } else {
-                if (descuento.signum() > 0 && motivo == null) campos.put("motivoDescuento", "Escriba el motivo del descuento.");
-                if (motivo != null && motivo.length() > MOTIVO_MAX) campos.put("motivoDescuento", "Hasta 100 caracteres.");
+                if (descuento.signum() > 0 && motivoVenta == null) campos.put("motivoDescuento", "Escriba el motivo del descuento.");
+                if (motivoVenta != null && motivoVenta.length() > MOTIVO_MAX) campos.put("motivoDescuento", "Hasta 100 caracteres.");
                 calculo = VentaCalculo.calcular(tipo, entradas, descuento, ivaPct);
             }
         }
@@ -119,14 +139,16 @@ public class VentaService {
         v.setSubtotalSinIva(calculo.subtotalSinIva());
         v.setIva(calculo.iva());
         v.setDescuento(calculo.descuento());
-        v.setMotivoDescuento(calculo.descuento().signum() > 0 ? Texto.limpio(dto.motivoDescuento()) : null);
+        v.setMotivoDescuento(calculo.descuento().signum() > 0 ? motivoVenta : null);
         v.setTotal(calculo.total());
         v.setEstado(COBRADA);
         repo.saveAndFlush(v);
 
         BigDecimal pctServicio = parametros.numero(ParametroService.COMISION_SERVICIO_PCT);
         for (int i = 0; i < lineas.size(); i++) {
-            guardarLinea(v.getIdVenta(), i, lineas.get(i), calculo.lineas().get(i), pctServicio);
+            DetalleVentaEntity d = convertirAEntity(v.getIdVenta(), lineas.get(i), calculo.lineas().get(i));
+            if (descuentos != null) ponerDescuento(d, descuentos.get(i), tipo, ivaPct);
+            guardarLinea(d, i, lineas.get(i), calculo.lineas().get(i), pctServicio);
         }
         BigDecimal cambio = CERO;
         for (PagoRequest p : dto.pagos()) {
@@ -161,6 +183,7 @@ public class VentaService {
         datos.put("idCliente", dto.idCliente());
         datos.put("idCita", dto.idCita());
         datos.put("descuento", calculo.descuento());
+        datos.put("promociones", nombresDePromociones(descuentos));
         datos.put("total", calculo.total());
         datos.put("numeroControl", dte.numeroControl());
         datos.put("pagos", dto.pagos().stream()
@@ -193,7 +216,89 @@ public class VentaService {
                 factura ? calculo.iva() : null);
     }
 
-    private void guardarLinea(int idVenta, int i, LineaRevisada l, Linea calculo, BigDecimal pctServicio) {
+    private List<DescuentoLinea> descuentosPorLinea(List<LineaRevisada> lineas, Map<String, String> campos) {
+        Set<Integer> pedidas = lineas.stream().map(l -> l.pedido().idPromocion()).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Integer, Promocion> vigentes = promociones.vigentes(pedidas, Fechas.hoy());
+        //el 2x1 cuenta juntas las unidades del mismo artículo con la misma promoción
+        Map<List<Integer>, List<Integer>> grupos = new LinkedHashMap<>();
+        for (int i = 0; i < lineas.size(); i++) {
+            LineaRevisada l = lineas.get(i);
+            Integer idPromocion = l.pedido().idPromocion();
+            if (idPromocion == null) continue;
+            Promocion p = vigentes.get(idPromocion);
+            if (p == null || !p.cubre(l.articulo())) {
+                String mensaje = "La promoción de " + l.nombre() + " ya no se aplica: revise el total antes de cobrar.";
+                throw new ConflictoException(mensaje, "PROMOCION_NO_VIGENTE", Map.of("lineas", "La línea " + (i + 1) + ": " + mensaje));
+            }
+            grupos.computeIfAbsent(Arrays.asList(idPromocion, l.pedido().idServicio(), l.pedido().idProducto()), k -> new ArrayList<>()).add(i);
+        }
+        BigDecimal[] dePromocion = new BigDecimal[lineas.size()];
+        Arrays.fill(dePromocion, CERO);
+        grupos.forEach((clave, indices) -> {
+            List<BigDecimal> partes = PromocionCalculo.descuentos(vigentes.get(clave.get(0)), indices.stream()
+                    .map(lineas::get)
+                    .map(l -> new PromocionCalculo.Linea(l.pedido().precioUnitario(), l.precioCatalogo(), l.pedido().cantidad()))
+                    .toList());
+            for (int k = 0; k < indices.size(); k++) dePromocion[indices.get(k)] = partes.get(k);
+        });
+
+        List<DescuentoLinea> descuentos = new ArrayList<>();
+        for (int i = 0; i < lineas.size(); i++) {
+            LineaVentaRequest pedido = lineas.get(i).pedido();
+            BigDecimal queda = pedido.precioUnitario().multiply(BigDecimal.valueOf(pedido.cantidad())).subtract(dePromocion[i]).setScale(2);
+            String error = errorDelDescuento(pedido, queda);
+            if (error != null) campos.put("descuento-" + i, error);
+            BigDecimal aMano = error == null ? montoAMano(pedido, queda) : CERO;
+            //la base solo acepta la promoción en la línea si le bajó algo
+            descuentos.add(new DescuentoLinea(dePromocion[i].signum() > 0 ? vigentes.get(pedido.idPromocion()) : null, dePromocion[i],
+                    dePromocion[i].add(aMano), PORCENTAJE.equals(pedido.descuentoTipo()) ? pedido.descuentoValor() : null,
+                    Texto.limpio(pedido.motivoDescuento())));
+        }
+        return descuentos;
+    }
+
+    private static String errorDelDescuento(LineaVentaRequest l, BigDecimal queda) {
+        String motivo = Texto.limpio(l.motivoDescuento());
+        if (l.descuentoTipo() == null && l.descuentoValor() == null && motivo == null) return null;
+        if (!PORCENTAJE.equals(l.descuentoTipo()) && !MONTO.equals(l.descuentoTipo())) return "Elija si el descuento es en dólares o en porcentaje.";
+        if (l.descuentoValor() == null || l.descuentoValor().signum() <= 0 || l.descuentoValor().scale() > 2) {
+            return "El descuento tiene que ser mayor que cero, con hasta 2 decimales.";
+        }
+        if (PORCENTAJE.equals(l.descuentoTipo()) && l.descuentoValor().compareTo(CIEN) >= 0) return "El porcentaje tiene que ser menor que 100.";
+        if (montoAMano(l, queda).compareTo(queda) >= 0) {
+            return "El descuento tiene que ser menor que $" + queda.toPlainString() + ", lo que vale la línea.";
+        }
+        if (motivo == null) return "Escriba el motivo del descuento.";
+        return motivo.length() > MOTIVO_MAX ? "El motivo admite hasta 100 caracteres." : null;
+    }
+
+    private static BigDecimal montoAMano(LineaVentaRequest l, BigDecimal queda) {
+        if (l.descuentoValor() == null) return CERO;
+        return PORCENTAJE.equals(l.descuentoTipo()) ? queda.multiply(l.descuentoValor()).divide(CIEN, 2, RoundingMode.HALF_UP)
+                : l.descuentoValor().setScale(2);
+    }
+
+    private static String unirMotivos(List<DescuentoLinea> descuentos) {
+        String motivos = descuentos.stream().map(DescuentoLinea::motivo).filter(Objects::nonNull).distinct().collect(Collectors.joining(" · "));
+        return Texto.limpio(motivos.length() > MOTIVO_MAX ? motivos.substring(0, MOTIVO_MAX) : motivos);
+    }
+
+    private static List<String> nombresDePromociones(List<DescuentoLinea> descuentos) {
+        if (descuentos == null) return null;
+        List<String> nombres = descuentos.stream().map(DescuentoLinea::promocion).filter(Objects::nonNull).map(Promocion::nombre).distinct().toList();
+        return nombres.isEmpty() ? null : nombres;
+    }
+
+    private static void ponerDescuento(DetalleVentaEntity d, DescuentoLinea descuento, String tipo, BigDecimal ivaPct) {
+        if (descuento.promocion() != null) {
+            d.setIdPromocion(descuento.promocion().idPromocion());
+            d.setDescuentoPromocion(VentaCalculo.enBaseDelDocumento(tipo, descuento.dePromocion(), ivaPct).min(d.getDescuento()));
+        }
+        d.setDescuentoPct(descuento.pct());
+        d.setMotivoDescuento(descuento.motivo());
+    }
+
+    private static DetalleVentaEntity convertirAEntity(int idVenta, LineaRevisada l, Linea calculo) {
         LineaVentaRequest p = l.pedido();
         DetalleVentaEntity d = new DetalleVentaEntity();
         d.setIdVenta(idVenta);
@@ -205,8 +310,14 @@ public class VentaService {
         d.setCantidad(p.cantidad());
         d.setPrecioUnitario(p.precioUnitario().setScale(2));
         d.setDescuento(calculo.descuento());
+        d.setDescuentoPromocion(CERO);
         d.setSubtotalSinIva(calculo.subtotalSinIva());
         d.setIva(calculo.iva());
+        return d;
+    }
+
+    private void guardarLinea(DetalleVentaEntity d, int i, LineaRevisada l, Linea calculo, BigDecimal pctServicio) {
+        LineaVentaRequest p = l.pedido();
         detalleRepo.saveAndFlush(d);
         if (p.idProducto() != null) {
             try {
@@ -264,6 +375,8 @@ public class VentaService {
             String codigo = null;
             short unidad = UNIDAD_SERVICIO;
             Producto producto = null;
+            BigDecimal precioCatalogo = null;
+            Articulo articulo = null;
             if ((l.idServicio() == null) == (l.idProducto() == null)) {
                 problema = "elija un servicio o un producto.";
             } else if (l.cantidad() == null || l.cantidad() < 1 || l.cantidad() > CANTIDAD_MAX) {
@@ -277,6 +390,8 @@ public class VentaService {
                 } else {
                     nombre = s.get().nombre();
                     codigo = s.get().codigo();
+                    precioCatalogo = s.get().precio();
+                    articulo = new Articulo(null, null, l.idServicio(), s.get().idEspecialidad());
                     int comparacion = l.precioUnitario().compareTo(s.get().precio());
                     if (s.get().precioDesde() && comparacion < 0) {
                         problema = "el precio de " + nombre + " es desde $" + s.get().precio().toPlainString() + ": no puede ser menor.";
@@ -293,6 +408,8 @@ public class VentaService {
                     nombre = producto.nombre();
                     codigo = producto.codigo();
                     unidad = producto.codUnidadMedida();
+                    precioCatalogo = producto.precio();
+                    articulo = new Articulo(l.idProducto(), producto.idMarca(), null, null);
                     if (l.precioUnitario().compareTo(producto.precio()) != 0) {
                         problema = "el precio de " + nombre + " es $" + producto.precio().toPlainString() + ".";
                     }
@@ -309,7 +426,7 @@ public class VentaService {
                 else if (!e.get().trabaja()) campos.put("empleado-" + i, e.get().nombre() + " ya no trabaja en el salón.");
                 else empleada = e.get();
             }
-            if (problema == null && empleada != null) revisadas.add(new LineaRevisada(l, nombre, codigo, unidad, producto, empleada));
+            if (problema == null && empleada != null) revisadas.add(new LineaRevisada(l, nombre, codigo, unidad, producto, precioCatalogo, articulo, empleada));
         }
         return revisadas;
     }

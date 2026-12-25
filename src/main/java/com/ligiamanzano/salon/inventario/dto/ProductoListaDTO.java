@@ -6,6 +6,7 @@ public record ProductoListaDTO(
         Integer idProducto,
         String codigo,
         String nombreProducto,
+        Integer idMarca,
         String nombreCategoria,
         int existencia,
         Integer stockMinimo,

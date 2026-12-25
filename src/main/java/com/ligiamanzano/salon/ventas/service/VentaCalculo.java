@@ -32,23 +32,40 @@ public final class VentaCalculo {
     private VentaCalculo() {}
 
     public static Resultado calcular(String tipoDte, List<Entrada> entradas, BigDecimal descuento, BigDecimal ivaPct) {
+        List<BigDecimal> brutos = brutos(tipoDte, entradas, ivaPct);
+        return totales(tipoDte, brutos, repartir(descuento == null ? CERO : dos(descuento), brutos), ivaPct);
+    }
+
+    //los descuentos llegan con IVA, también en crédito fiscal
+    public static Resultado calcularPorLinea(String tipoDte, List<Entrada> entradas, List<BigDecimal> descuentosConIva, BigDecimal ivaPct) {
+        List<BigDecimal> brutos = brutos(tipoDte, entradas, ivaPct);
+        List<BigDecimal> descuentos = new ArrayList<>();
+        for (int i = 0; i < brutos.size(); i++) {
+            descuentos.add(enBaseDelDocumento(tipoDte, descuentosConIva.get(i), ivaPct).min(brutos.get(i)));
+        }
+        return totales(tipoDte, brutos, descuentos, ivaPct);
+    }
+
+    //la factura lleva los montos con IVA y el crédito fiscal sin IVA
+    public static BigDecimal enBaseDelDocumento(String tipoDte, BigDecimal conIva, BigDecimal ivaPct) {
+        return FACTURA.equals(tipoDte) ? dos(conIva)
+                : dos(conIva.divide(BigDecimal.ONE.add(tasa(ivaPct)), 10, RoundingMode.HALF_UP));
+    }
+
+    private static List<BigDecimal> brutos(String tipoDte, List<Entrada> entradas, BigDecimal ivaPct) {
         if (entradas.isEmpty()) {
             throw new IllegalArgumentException("La venta necesita al menos una línea");
         }
-        BigDecimal desc = descuento == null ? CERO : dos(descuento);
-        BigDecimal tasa = ivaPct.divide(CIEN, 10, RoundingMode.HALF_UP);
-        BigDecimal divisor = BigDecimal.ONE.add(tasa);
-        boolean factura = FACTURA.equals(tipoDte);
-
-        List<BigDecimal> brutos = entradas.stream()
-                .map(e -> (factura ? dos(e.precioUnitario()) : dos(e.precioUnitario().divide(divisor, 10, RoundingMode.HALF_UP)))
-                        .multiply(BigDecimal.valueOf(e.cantidad())))
-                .map(VentaCalculo::dos)
+        return entradas.stream()
+                .map(e -> dos(enBaseDelDocumento(tipoDte, e.precioUnitario(), ivaPct).multiply(BigDecimal.valueOf(e.cantidad()))))
                 .toList();
-        List<BigDecimal> descuentos = repartir(desc, brutos);
+    }
 
+    private static Resultado totales(String tipoDte, List<BigDecimal> brutos, List<BigDecimal> descuentos, BigDecimal ivaPct) {
+        BigDecimal tasa = tasa(ivaPct);
+        BigDecimal divisor = BigDecimal.ONE.add(tasa);
         List<Linea> lineas = new ArrayList<>();
-        if (factura) {
+        if (FACTURA.equals(tipoDte)) {
             for (int i = 0; i < brutos.size(); i++) {
                 BigDecimal neto = brutos.get(i).subtract(descuentos.get(i));
                 BigDecimal subtotal = dos(neto.divide(divisor, 10, RoundingMode.HALF_UP));
@@ -65,7 +82,12 @@ public final class VentaCalculo {
         }
         BigDecimal subtotal = lineas.stream().map(Linea::subtotalSinIva).reduce(CERO, BigDecimal::add);
         BigDecimal iva = lineas.stream().map(Linea::iva).reduce(CERO, BigDecimal::add);
-        return new Resultado(List.copyOf(lineas), subtotal, iva, desc, subtotal.add(iva));
+        BigDecimal descuento = descuentos.stream().reduce(CERO, BigDecimal::add);
+        return new Resultado(List.copyOf(lineas), subtotal, iva, descuento, subtotal.add(iva));
+    }
+
+    private static BigDecimal tasa(BigDecimal ivaPct) {
+        return ivaPct.divide(CIEN, 10, RoundingMode.HALF_UP);
     }
 
     private static List<BigDecimal> repartir(BigDecimal monto, List<BigDecimal> pesos) {

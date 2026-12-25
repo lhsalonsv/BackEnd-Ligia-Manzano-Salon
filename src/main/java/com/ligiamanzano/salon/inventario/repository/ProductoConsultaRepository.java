@@ -53,7 +53,7 @@ public class ProductoConsultaRepository {
 
     private static final String BASE = """
             with base as (
-                select p.id_producto, p.codigo, p.nombre_producto, p.stock_minimo, p.precio_venta, p.activo,
+                select p.id_producto, p.codigo, p.nombre_producto, p.id_marca, p.stock_minimo, p.precio_venta, p.activo,
                        c.nombre_categoria,
                        coalesce(e.existencia, 0) as existencia,
                        coalesce(e.valor_costo, 0.00) as valor_costo
@@ -125,6 +125,7 @@ public class ProductoConsultaRepository {
                         rs.getInt("id_producto"),
                         rs.getString("codigo"),
                         rs.getString("nombre_producto"),
+                        rs.getInt("id_marca"),
                         rs.getString("nombre_categoria"),
                         rs.getInt("existencia"),
                         rs.getInt("stock_minimo"),

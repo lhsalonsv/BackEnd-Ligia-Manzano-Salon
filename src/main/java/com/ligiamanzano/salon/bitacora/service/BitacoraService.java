@@ -52,6 +52,7 @@ public class BitacoraService {
     public static final String CONTABILIDAD = "CONTABILIDAD";
     public static final String CONFIGURACION = "CONFIGURACION";
     public static final String PLANILLA = "PLANILLA";
+    public static final String PROMOCIONES = "PROMOCIONES";
 
     public static final String TODO = "todo";
     public static final String SISTEMA = "sistema";

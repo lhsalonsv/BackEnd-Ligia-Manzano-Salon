@@ -44,6 +44,18 @@ public class DetalleVentaEntity {
     @Column(name = "descuento", nullable = false, precision = 12, scale = 2)
     private BigDecimal descuento;
 
+    @Column(name = "id_promocion")
+    private Integer idPromocion;
+
+    @Column(name = "descuento_promocion", nullable = false, precision = 12, scale = 2)
+    private BigDecimal descuentoPromocion;
+
+    @Column(name = "descuento_pct", precision = 5, scale = 2)
+    private BigDecimal descuentoPct;
+
+    @Column(name = "motivo_descuento", length = 100)
+    private String motivoDescuento;
+
     @Column(name = "subtotal_sin_iva", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotalSinIva;
 

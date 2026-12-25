@@ -1123,6 +1123,163 @@ class VentaIT {
         verify(hacienda, never()).anular(anyString(), anyString());
     }
 
+    static String con(String linea, Integer idPromocion, String tipo, String valor, String motivo) {
+        return linea.substring(0, linea.lastIndexOf('}')) + ", \"idPromocion\": %s, \"descuentoTipo\": %s, \"descuentoValor\": %s, \"motivoDescuento\": %s }"
+                .formatted(idPromocion, tipo == null ? "null" : "\"" + tipo + "\"", valor, motivo == null ? "null" : "\"" + motivo + "\"");
+    }
+
+    int promocion(String tipo, String valor, Integer lleva, Integer paga, String alcance, String columna, int idArticulo, String dias) {
+        int id = jdbc.sql("""
+                        insert into tb_promociones (nombre, tipo, valor, lleva, paga, alcance)
+                        values (:n, :t, cast(:v as numeric), cast(:l as smallint), cast(:p as smallint), :a) returning id_promocion
+                        """)
+                .param("n", "Promo " + sufijo).param("t", tipo).param("v", valor).param("l", lleva).param("p", paga).param("a", alcance)
+                .query(Integer.class).single();
+        jdbc.sql("insert into tb_promocion_articulos (id_promocion, alcance, " + columna + ") values (:i, :a, :x)")
+                .param("i", id).param("a", alcance).param("x", idArticulo).update();
+        jdbc.sql("insert into tb_promocion_fechas (id_promocion, desde, dias) values (:i, :d, :s)")
+                .param("i", id).param("d", Fechas.hoy()).param("s", dias).update();
+        return id;
+    }
+
+    int servicioDe25() {
+        return insertar("insert into tb_servicios (nombre_servicio, id_especialidad, precio) "
+                        + "select :n, id_especialidad, 25.00 from tb_servicios where id_servicio = :s returning id_servicio",
+                "n", "Tratamiento POS " + sufijo, "s", corte);
+    }
+
+    void productoA5() {
+        jdbc.sql("update tb_productos set precio_venta = 5.00 where id_producto = :p").param("p", idProducto).update();
+    }
+
+    Map<String, Object> primeraLinea(ResultActions cobro) throws Exception {
+        int idVenta = JsonPath.read(cobro.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.idVenta");
+        cumpleElEsquema(idVenta);
+        return jdbc.sql("""
+                        select d.*, v.descuento as descuento_venta, v.motivo_descuento as motivo_venta,
+                               (t.json_dte::jsonb #>> '{cuerpoDocumento,0,montoDescu}')::numeric(12, 2) as monto_descu
+                          from tb_detalle_ventas d join tb_ventas v using (id_venta) join tb_dtes t using (id_venta)
+                         where d.id_venta = :v order by d.id_detalle_venta limit 1
+                        """).param("v", idVenta).query().singleRow();
+    }
+
+    static void igual(String esperado, Object valor) {
+        assertEquals(esperado, valor == null ? null : valor.toString());
+    }
+
+    @Test
+    void laPromocionYElDescuentoAManoDeUnaLinea() throws Exception {
+        int servicio = servicioDe25();
+        int promo = promocion("PORCENTAJE", "20", null, null, "SERVICIO", "id_servicio", servicio, "");
+        ResultActions r = cobrar(venta("01", null, null, "null", null,
+                con(servicio(servicio, "25.00", karla), promo, "PORCENTAJE", "10", "Clienta frecuente"), pago(efectivo, "18.00", null, "20.00")));
+        r.andExpect(jsonPath("$.descuento").value(7.0)).andExpect(jsonPath("$.total").value(18.0));
+        Map<String, Object> d = primeraLinea(r);
+        igual("7.00", d.get("descuento"));
+        igual("5.00", d.get("descuento_promocion"));
+        igual("10.00", d.get("descuento_pct"));
+        igual("Clienta frecuente", d.get("motivo_descuento"));
+        igual("Clienta frecuente", d.get("motivo_venta"));
+        igual("7.00", d.get("descuento_venta"));
+        igual("7.00", d.get("monto_descu"));
+        assertEquals(promo, d.get("id_promocion"));
+    }
+
+    @Test
+    void elDosPorUnoSacaLasDosUnidadesPorPeps() throws Exception {
+        productoA5();
+        int promo = promocion("LLEVA_PAGA", null, 2, 1, "MARCA", "id_marca",
+                insertar("select id_marca from tb_productos where id_producto = :p", "p", idProducto), "");
+        jdbc.sql("update tb_lotes set cantidad_inicial = 1, cantidad_disponible = 1 where id_lote = :l").param("l", idLote).update();
+        int segundo = insertar("insert into tb_lotes (id_producto, costo_unitario, cantidad_inicial, fecha_ingreso) values (:p, 7.00, 10, now() + interval '1 minute') returning id_lote", "p", idProducto);
+        jdbc.sql("update tb_lotes set cantidad_disponible = 10 where id_lote = :l").param("l", segundo).update();
+
+        ResultActions r = cobrar(venta("01", null, null, "null", null, con(producto(idProducto, 2, "5.00", karla), promo, null, "null", null),
+                pago(efectivo, "5.00", null, "5.00")));
+        r.andExpect(jsonPath("$.descuento").value(5.0)).andExpect(jsonPath("$.total").value(5.0));
+        Map<String, Object> d = primeraLinea(r);
+        igual("5.00", d.get("descuento_promocion"));
+        igual("13.80", d.get("costo_peps"));
+        igual(null, d.get("motivo_venta"));
+        assertEquals(2, d.get("cantidad"));
+        igual("4.00", jdbc.sql("select monto from tb_comisiones where id_detalle_venta = :d").param("d", d.get("id_detalle_venta")).query().singleValue());
+
+        cobrar(venta("01", null, null, "null", null, con(producto(idProducto, 3, "5.00", karla), promo, null, "null", null),
+                pago(efectivo, "10.00", null, "10.00"))).andExpect(status().isCreated()).andExpect(jsonPath("$.descuento").value(5.0));
+        ResultActions conManual = cobrar(venta("01", null, null, "null", null,
+                con(producto(idProducto, 2, "5.00", karla), promo, "PORCENTAJE", "10", "Cumpleaños"), pago(efectivo, "4.50", null, "5.00")));
+        conManual.andExpect(status().isCreated()).andExpect(jsonPath("$.descuento").value(5.5))
+                .andExpect(jsonPath("$.subtotalSinIva").value(3.98)).andExpect(jsonPath("$.iva").value(0.52)).andExpect(jsonPath("$.total").value(4.5));
+
+        //dos líneas del mismo producto cuentan juntas; con una sola unidad no hay promoción que guardar
+        cobrar(venta("01", null, null, "null", null, con(producto(idProducto, 1, "5.00", karla), promo, null, "null", null) + ", "
+                + con(producto(idProducto, 1, "5.00", ligia), promo, null, "null", null), pago(efectivo, "5.00", null, "5.00")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.descuento").value(5.0));
+        Map<String, Object> sola = primeraLinea(cobrar(venta("01", null, null, "null", null,
+                con(producto(idProducto, 1, "5.00", karla), promo, null, "null", null), pago(efectivo, "5.00", null, "5.00"))));
+        igual("0.00", sola.get("descuento"));
+        assertEquals(null, sola.get("id_promocion"));
+    }
+
+    @Test
+    void laPromocionEnCreditoFiscalVaSinIva() throws Exception {
+        int servicio = servicioDe25();
+        int promo = promocion("PORCENTAJE", "20", null, null, "ESPECIALIDAD", "id_especialidad",
+                insertar("select id_especialidad from tb_servicios where id_servicio = :s", "s", servicio), "");
+        ResultActions r = cobrar(venta("03", conNit, null, "null", null, con(servicio(servicio, "25.00", karla), promo, null, "null", null),
+                pago(efectivo, "20.00", null, "20.00")));
+        r.andExpect(jsonPath("$.descuento").value(4.42)).andExpect(jsonPath("$.subtotalSinIva").value(17.7))
+                .andExpect(jsonPath("$.iva").value(2.3)).andExpect(jsonPath("$.total").value(20.0));
+        Map<String, Object> d = primeraLinea(r);
+        igual("4.42", d.get("descuento"));
+        igual("4.42", d.get("descuento_promocion"));
+        igual("4.42", d.get("monto_descu"));
+    }
+
+    @Test
+    void unaPromocionQueNoRigeONoCubreNoSeCobra() throws Exception {
+        int servicio = servicioDe25();
+        String otroDia = String.valueOf(Fechas.hoy().plusDays(1).getDayOfWeek().getValue());
+        int deOtroDia = promocion("PORCENTAJE", "20", null, null, "SERVICIO", "id_servicio", servicio, otroDia);
+        int deOtroServicio = promocion("PORCENTAJE", "20", null, null, "SERVICIO", "id_servicio", corte, "");
+        int inactiva = promocion("PORCENTAJE", "20", null, null, "SERVICIO", "id_servicio", servicio, "");
+        jdbc.sql("update tb_promociones set activo = false where id_promocion = :i").param("i", inactiva).update();
+        int vencida = promocion("PORCENTAJE", "20", null, null, "SERVICIO", "id_servicio", servicio, "");
+        jdbc.sql("update tb_promocion_fechas set desde = :d, hasta = :h where id_promocion = :i")
+                .param("d", Fechas.hoy().minusDays(9)).param("h", Fechas.hoy().minusDays(1)).param("i", vencida).update();
+        for (int promo : List.of(deOtroDia, deOtroServicio, inactiva, vencida, 99999999)) {
+            cobrarSinDejarRastro(venta("01", null, null, "null", null, con(servicio(servicio, "25.00", karla), promo, null, "null", null),
+                    pago(efectivo, "20.00", null, "20.00")))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PROMOCION_NO_VIGENTE"));
+        }
+    }
+
+    @Test
+    void lasReglasDelDescuentoAMano() throws Exception {
+        String[][] malos = {{"MONTO", "35.00", "Regalo"}, {"MONTO", "0", "Nada"}, {"MONTO", "1.555", "Decimales"}, {"MONTO", "null", "Sin valor"},
+                {"PORCENTAJE", "100", "Todo"}, {"PORCENTAJE", "10", null}, {"MONTO", "5.00", "  "}, {"OTRO", "5.00", "Tipo"}, {null, "5.00", "Sin tipo"},
+                {"MONTO", "5.00", "M".repeat(101)}};
+        for (String[] m : malos) {
+            cobrarSinDejarRastro(venta("01", null, null, "null", null, servicio(corte, "35.00", karla) + ", "
+                    + con(servicio(corte, "35.00", karla), null, m[0], m[1], m[2]), pago(efectivo, "70.00", null, "70.00")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.campos['descuento-1']").exists())
+                    .andExpect(jsonPath("$.campos['descuento-0']").doesNotExist());
+        }
+        cobrarSinDejarRastro(venta("01", null, null, "5.00", "Doble", con(servicio(corte, "35.00", karla), null, "MONTO", "5.00", "Doble"),
+                pago(efectivo, "25.00", null, "25.00"))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.campos.descuento").exists());
+
+        ResultActions r = cobrar(venta("01", null, null, "null", null, con(servicio(corte, "35.00", karla), null, "MONTO", "5.00", "Amiga") + ", "
+                + con(servicio(keratina, "80.00", karla), null, "PORCENTAJE", "50", "Reclamo") + ", "
+                + con(servicio(corte, "35.00", karla), null, "MONTO", "1.00", "Amiga"), pago(efectivo, "104.00", null, "104.00")));
+        Map<String, Object> d = primeraLinea(r);
+        igual("5.00", d.get("descuento"));
+        igual("0.00", d.get("descuento_promocion"));
+        igual(null, d.get("descuento_pct"));
+        igual("Amiga · Reclamo", d.get("motivo_venta"));
+        igual("46.00", d.get("descuento_venta"));
+    }
+
     @Test
     @WithMockUser(roles = "CONTADOR")
     void elContadorNoCobra() throws Exception {

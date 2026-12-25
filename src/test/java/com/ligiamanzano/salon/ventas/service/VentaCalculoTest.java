@@ -80,4 +80,17 @@ class VentaCalculoTest {
         assertEquals(d("0.02"), r.iva());
         assertEquals(d("0.17"), r.total());
     }
+
+    @Test
+    void cadaLineaConSuDescuentoConIva() {
+        Resultado factura = VentaCalculo.calcularPorLinea("01", List.of(e("25.00", 1), e("5.00", 2)), List.of(d("7.00"), d("5.50")), IVA);
+        assertEquals(List.of(
+                l("25.00", "7.00", "15.93", "2.07"),
+                l("10.00", "5.50", "3.98", "0.52")), factura.lineas());
+        assertEquals(d("12.50"), factura.descuento());
+        assertEquals(d("22.50"), factura.total());
+        Resultado credito = VentaCalculo.calcularPorLinea("03", List.of(e("25.00", 1)), List.of(d("5.00")), IVA);
+        assertEquals(List.of(l("22.12", "4.42", "17.70", "2.30")), credito.lineas());
+        assertEquals(d("20.00"), credito.total());
+    }
 }

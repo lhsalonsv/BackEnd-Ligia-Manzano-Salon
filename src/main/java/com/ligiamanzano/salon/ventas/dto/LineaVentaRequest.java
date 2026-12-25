@@ -7,5 +7,13 @@ public record LineaVentaRequest(
         Integer idProducto,
         Integer cantidad,
         BigDecimal precioUnitario,
-        Integer idEmpleado
-) {}
+        Integer idEmpleado,
+        Integer idPromocion,
+        String descuentoTipo,
+        BigDecimal descuentoValor,
+        String motivoDescuento
+) {
+    public boolean traeDescuento() {
+        return idPromocion != null || descuentoTipo != null || descuentoValor != null || motivoDescuento != null;
+    }
+}

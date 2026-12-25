@@ -15,9 +15,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class VentaConsultaRepository {
 
-    public record Producto(String nombre, String codigo, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, boolean activo) {}
+    public record Producto(String nombre, String codigo, BigDecimal precio, short codUnidadMedida, BigDecimal comisionFija, int idMarca, boolean activo) {}
 
-    public record Servicio(String nombre, String codigo, BigDecimal precio, boolean precioDesde, boolean activo) {}
+    public record Servicio(String nombre, String codigo, BigDecimal precio, boolean precioDesde, int idEspecialidad, boolean activo) {}
 
     public record Empleada(String nombre, boolean trabaja, boolean recibeComision) {}
 
@@ -26,18 +26,18 @@ public class VentaConsultaRepository {
     private final JdbcClient jdbc;
 
     public Optional<Producto> producto(int idProducto) {
-        return jdbc.sql("select nombre_producto, codigo, precio_venta, cod_unidad_medida, comision_fija, activo from tb_productos where id_producto = :id")
+        return jdbc.sql("select nombre_producto, codigo, precio_venta, cod_unidad_medida, comision_fija, id_marca, activo from tb_productos where id_producto = :id")
                 .param("id", idProducto)
                 .query((rs, n) -> new Producto(rs.getString("nombre_producto"), rs.getString("codigo"), rs.getBigDecimal("precio_venta"),
-                        rs.getShort("cod_unidad_medida"), rs.getBigDecimal("comision_fija"), rs.getBoolean("activo")))
+                        rs.getShort("cod_unidad_medida"), rs.getBigDecimal("comision_fija"), rs.getInt("id_marca"), rs.getBoolean("activo")))
                 .optional();
     }
 
     public Optional<Servicio> servicio(int idServicio) {
-        return jdbc.sql("select nombre_servicio, codigo, precio, precio_desde, activo from tb_servicios where id_servicio = :id")
+        return jdbc.sql("select nombre_servicio, codigo, precio, precio_desde, id_especialidad, activo from tb_servicios where id_servicio = :id")
                 .param("id", idServicio)
                 .query((rs, n) -> new Servicio(rs.getString("nombre_servicio"), rs.getString("codigo"), rs.getBigDecimal("precio"),
-                        rs.getBoolean("precio_desde"), rs.getBoolean("activo")))
+                        rs.getBoolean("precio_desde"), rs.getInt("id_especialidad"), rs.getBoolean("activo")))
                 .optional();
     }
 
