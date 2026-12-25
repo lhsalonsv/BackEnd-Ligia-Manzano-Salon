@@ -165,16 +165,22 @@ class ContabilizarComprasIT {
 
         enviar(sesionContador, post("/api/compras"), compra).andExpect(status().isCreated());
         enviar(sesionAuditor, post("/api/compras"), compra).andExpect(status().isForbidden());
-        enviar(sesionRecepcion, post("/api/compras"), gasto(idProv, "0", null, linea("Tinta", "51010201", "6.00"))).andExpect(status().isCreated());
+        enviar(sesionRecepcion, post("/api/compras"), compra).andExpect(status().isForbidden());
         leer(sesionAuditor, "/api/compras").andExpect(status().isOk());
-        leer(sesionRecepcion, "/api/compras").andExpect(status().isOk());
+        leer(sesionRecepcion, "/api/compras").andExpect(status().isForbidden());
 
         leer(sesionContador, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isOk());
         leer(sesionAuditor, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isForbidden());
-        leer(sesionRecepcion, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isOk());
+        leer(sesionRecepcion, "/api/proveedores/" + idProv + "/ultima-cuenta").andExpect(status().isForbidden());
         enviar(sesionRecepcion, patch("/api/compras/0/cuentas"), "{ \"detalle\": [] }").andExpect(status().isForbidden());
 
         enviar(sesionAuditor, patch("/api/compras/0/cuentas"), "{ \"detalle\": [] }").andExpect(status().isNotFound());
+
+        leer(sesionAuditor, "/api/proveedores/" + idProv).andExpect(status().isOk());
+        leer(sesionRecepcion, "/api/proveedores/" + idProv).andExpect(status().isForbidden());
+        enviar(sesionContador, patch("/api/proveedores/" + idProv + "/activo"), "{ \"activo\": false }").andExpect(status().isOk());
+        enviar(sesionAuditor, patch("/api/proveedores/" + idProv + "/activo"), "{ \"activo\": true }").andExpect(status().isForbidden());
+        enviar(sesionRecepcion, patch("/api/proveedores/" + idProv + "/activo"), "{ \"activo\": true }").andExpect(status().isForbidden());
     }
 
     @Test

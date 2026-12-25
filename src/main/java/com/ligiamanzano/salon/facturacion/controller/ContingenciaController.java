@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/contingencia")
-@PreAuthorize(Permisos.CAJA)
+@PreAuthorize(Permisos.FACTURACION)
 @RequiredArgsConstructor
 public class ContingenciaController {
 

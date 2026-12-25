@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/compras")
+@PreAuthorize(Permisos.LECTURA_CONTABLE)
 @RequiredArgsConstructor
 public class CompraController {
 

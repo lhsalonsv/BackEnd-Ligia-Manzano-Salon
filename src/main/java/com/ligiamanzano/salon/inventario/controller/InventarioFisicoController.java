@@ -14,7 +14,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/inventario-fisico")
-@PreAuthorize(Permisos.LECTURA_CONTABLE)
+@PreAuthorize(Permisos.TODOS)
 @RequiredArgsConstructor
 public class InventarioFisicoController {
 
@@ -31,19 +31,16 @@ public class InventarioFisicoController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.CONTABILIDAD)
     public ResponseEntity<InventarioFisicoDTO> crear(@Valid @RequestBody InventarioFisicoRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}/conteo")
-    @PreAuthorize(Permisos.CONTABILIDAD)
     public InventarioFisicoDTO guardarConteo(@PathVariable int id, @RequestBody List<ConteoRequest> dto) {
         return service.guardarConteo(id, dto);
     }
 
     @PostMapping("/{id}/cerrar")
-    @PreAuthorize(Permisos.CONTABILIDAD)
     public InventarioFisicoDTO cerrar(@PathVariable int id, @Valid @RequestBody(required = false) CierreRequest dto) {
         return service.cerrar(id, dto);
     }

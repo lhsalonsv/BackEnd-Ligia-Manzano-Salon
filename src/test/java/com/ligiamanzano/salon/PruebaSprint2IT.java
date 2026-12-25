@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -51,6 +52,7 @@ class PruebaSprint2IT {
     @Autowired EntityManager em;
 
     Authentication sesionAdmin;
+    Authentication sesionRecepcion;
     int idCategoria;
     String sufijo;
     String hoy;
@@ -72,6 +74,9 @@ class PruebaSprint2IT {
         admin = usuarios.save(admin);
         UsuarioAutenticado u = new UsuarioAutenticado(admin.getIdUsuario(), admin.getNombreUsuario(),
                 admin.getNombreCompleto(), Rol.ADMINISTRADOR, false, UUID.randomUUID());
+        sesionRecepcion = UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(admin.getIdUsuario(), admin.getNombreUsuario(), admin.getNombreCompleto(), Rol.RECEPCIONISTA, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_RECEPCIONISTA")));
         sesionAdmin = UsernamePasswordAuthenticationToken.authenticated(u, null,
                 List.of(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR")));
 
@@ -86,6 +91,10 @@ class PruebaSprint2IT {
 
     ResultActions enviar(MockHttpServletRequestBuilder peticion, String cuerpo) throws Exception {
         return mvc.perform(peticion.with(comoAdmin()).contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    ResultActions enviarComoRecepcion(MockHttpServletRequestBuilder peticion, String cuerpo) throws Exception {
+        return mvc.perform(peticion.with(authentication(sesionRecepcion)).contentType(MediaType.APPLICATION_JSON).content(cuerpo));
     }
 
     ResultActions leer(String ruta, String... parametros) throws Exception {
@@ -562,7 +571,7 @@ class PruebaSprint2IT {
                 .param("f", corte).query(Long.class).single() == 0;
         assertEquals(true, corteLibre, "Ya hay un inventario físico de hoy en development");
 
-        ResultActions creado = enviar(post("/api/inventario-fisico"), "{ \"fechaCorte\": \"" + corte + "\" }")
+        ResultActions creado = enviarComoRecepcion(post("/api/inventario-fisico"), "{ \"fechaCorte\": \"" + corte + "\" }")
                 .andDo(print())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("BORRADOR"))
@@ -600,7 +609,7 @@ class PruebaSprint2IT {
             String notaFila = id == idA ? "\"Dos rotos en bodega\"" : "null";
             return "{ \"idProducto\": %d, \"cantidadContada\": %d, \"nota\": %s }".formatted(id, contada, notaFila);
         }).collect(Collectors.joining(", ", "[", "]"));
-        enviar(put("/api/inventario-fisico/" + idInv + "/conteo"), filas)
+        enviarComoRecepcion(put("/api/inventario-fisico/" + idInv + "/conteo"), filas)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conteo[?(@.idProducto == " + idA + ")].cantidadContada").value(contains(5)));
         sinDejarRastro(post("/api/inventario-fisico/" + idInv + "/cerrar"), "{}")
@@ -610,7 +619,7 @@ class PruebaSprint2IT {
         enviar(put("/api/inventario-fisico/" + idInv + "/conteo"), "[ { \"idProducto\": " + idSinCompra + ", \"cantidadContada\": 0 } ]")
                 .andExpect(status().isOk());
 
-        enviar(post("/api/inventario-fisico/" + idInv + "/cerrar"), "{ \"observaciones\": \"Conteo con la contadora\" }")
+        enviarComoRecepcion(post("/api/inventario-fisico/" + idInv + "/cerrar"), "{ \"observaciones\": \"Conteo con la contadora\" }")
                 .andDo(print())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("CERRADO"))
@@ -650,18 +659,18 @@ class PruebaSprint2IT {
         mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/productos/0").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/servicios").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/proveedores").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/proveedores")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/proveedores/0")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/compras")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/compras/0")).andExpect(status().isForbidden());
         mvc.perform(patch("/api/compras/0/cuentas").contentType(MediaType.APPLICATION_JSON).content("{ \"detalle\": [] }"))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.tipoDocumentoProveedor").value("Elija el tipo de documento"));
         mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/libros-iva").param("periodo", "2026-11")).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventario/registro").param("periodo", "2026-11")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/inventario-fisico")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/inventario-fisico")).andExpect(status().isOk());
 
         String nombre = "Empleada privada " + sufijo;
         jdbc.sql("""
@@ -697,9 +706,21 @@ class PruebaSprint2IT {
 
     @Test
     @WithMockUser(roles = "CONTADOR")
-    void contadorAjustaExistencias() throws Exception {
+    void contadorAjustaExistenciasYRegistraCompras() throws Exception {
+        mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.tipoDocumentoProveedor").value("Elija el tipo de documento"));
         mvc.perform(post("/api/productos/0/ajustes").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"tipo\": \"DANADO\", \"cantidad\": 1, \"motivo\": \"x\" }"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void laBitacoraEsSoloDeLaAdministradora() throws Exception {
+        for (String rol : List.of("RECEPCIONISTA", "CONTADOR", "AUDITOR")) {
+            mvc.perform(get("/api/bitacora").param("fecha", hoy).with(user("prueba").roles(rol))).andExpect(status().isForbidden());
+            mvc.perform(get("/api/bitacora/0").with(user("prueba").roles(rol))).andExpect(status().isForbidden());
+        }
+        leer("/api/bitacora", "fecha", hoy).andExpect(status().isOk());
     }
 }

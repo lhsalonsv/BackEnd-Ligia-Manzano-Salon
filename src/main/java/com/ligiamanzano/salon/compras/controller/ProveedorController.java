@@ -18,6 +18,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/proveedores")
+@PreAuthorize(Permisos.LECTURA_CONTABLE)
 @RequiredArgsConstructor
 public class ProveedorController {
 
@@ -40,19 +41,19 @@ public class ProveedorController {
     }
 
     @PostMapping
-    @PreAuthorize(Permisos.CATALOGOS)
+    @PreAuthorize(Permisos.REGISTRO_COMPRAS)
     public ResponseEntity<ProveedorFichaDTO> crear(@Valid @RequestBody ProveedorRequest dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(Permisos.CATALOGOS)
+    @PreAuthorize(Permisos.REGISTRO_COMPRAS)
     public ProveedorFichaDTO actualizar(@PathVariable int id, @Valid @RequestBody ProveedorRequest dto) {
         return service.actualizar(id, dto);
     }
 
     @PatchMapping("/{id}/activo")
-    @PreAuthorize(Permisos.CATALOGOS)
+    @PreAuthorize(Permisos.REGISTRO_COMPRAS)
     public ProveedorFichaDTO cambiarActivo(@PathVariable int id, @Valid @RequestBody ActivoRequest dto) {
         return service.cambiarActivo(id, dto.activo());
     }

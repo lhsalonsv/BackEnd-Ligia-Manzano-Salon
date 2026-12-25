@@ -82,6 +82,8 @@ class VentaIT {
     String sufijo;
     Authentication sesion;
     Authentication administradora;
+    Authentication contador;
+    Authentication auditor;
     int idUsuario;
     int idCaja;
     short efectivo;
@@ -105,6 +107,12 @@ class VentaIT {
         return s.query(Integer.class).single();
     }
 
+    static Authentication sesionDe(UsuarioEntity u, Rol rol) {
+        return UsernamePasswordAuthenticationToken.authenticated(
+                new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), rol, false, UUID.randomUUID()),
+                null, List.of(new SimpleGrantedAuthority("ROLE_" + rol.name())));
+    }
+
     @BeforeEach
     void preparar() {
         sufijo = String.valueOf(System.nanoTime() % 100000);
@@ -118,6 +126,8 @@ class VentaIT {
         u.setActivo(true);
         u = usuarios.save(u);
         idUsuario = u.getIdUsuario();
+        contador = sesionDe(u, Rol.CONTADOR);
+        auditor = sesionDe(u, Rol.AUDITOR);
         administradora = UsernamePasswordAuthenticationToken.authenticated(
                 new UsuarioAutenticado(u.getIdUsuario(), u.getNombreUsuario(), u.getNombreCompleto(), Rol.ADMINISTRADOR, false, UUID.randomUUID()),
                 null, List.of(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR")));
@@ -797,7 +807,7 @@ class VentaIT {
                 .query(String.class).single();
         assertEquals(3, contar("select cantidad_disponible::bigint from tb_lotes where id_lote = :l", "l", idLote));
 
-        String respuesta = notaCredito(idCcf, administradora, nc("Una botella llegó dañada.", lineaNc(lineas.get(1), 1), efectivo, null))
+        String respuesta = notaCredito(idCcf, contador, nc("Una botella llegó dañada.", lineaNc(lineas.get(1), 1), efectivo, null))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tipoDte").value("05"))
                 .andExpect(jsonPath("$.estado").value("PENDIENTE"))
@@ -884,6 +894,7 @@ class VentaIT {
         String valida = nc("Una botella llegó dañada.", lineaNc(lineas.get(1), 1), efectivo, null);
 
         notaCredito(idCcf, sesion, valida).andExpect(status().isForbidden());
+        notaCredito(idCcf, auditor, valida).andExpect(status().isForbidden());
         notaCredito(0, administradora, valida).andExpect(status().isNotFound());
         notaCredito(idFactura, administradora, valida)
                 .andExpect(status().isConflict())
@@ -909,7 +920,7 @@ class VentaIT {
                 .andExpect(jsonPath("$.campos.reembolso").value("Elija una de las formas con que se pagó la venta."));
 
         jdbc.sql("update tb_cajas set estado = 'CERRADA', cerrada_en = now() where id_caja = :c").param("c", idCaja).update();
-        notaCredito(idCcf, administradora, valida)
+        notaCredito(idCcf, contador, valida)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
 
@@ -1045,6 +1056,7 @@ class VentaIT {
         invalidar(idDte, administradora, valida)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        invalidar(idDte, contador, valida).andExpect(status().isForbidden());
         invalidar(0, sesion, valida).andExpect(status().isNotFound());
         invalidar(idDte, sesion, valida)
                 .andExpect(status().isConflict())
@@ -1309,10 +1321,9 @@ class VentaIT {
         mvc.perform(post("/api/contingencia/reintentar").with(authentication(sesion)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hacienda").exists());
-        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
-                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
-                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
         mvc.perform(post("/api/contingencia/reintentar").with(authentication(contador)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/contingencia/reintentar").with(authentication(auditor)))
                 .andExpect(status().isForbidden());
     }
 
@@ -1344,10 +1355,7 @@ class VentaIT {
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": null, "correo": null}}""")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos.receptor-numero").exists());
-        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
-                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
-                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
-        reenviar(idDte, contador, "{}").andExpect(status().isForbidden());
+        reenviar(idDte, auditor, "{}").andExpect(status().isForbidden());
 
         reenviar(idDte, sesion, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456789", "correo": null}}""")
@@ -1357,7 +1365,7 @@ class VentaIT {
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "123456784", "correo": null}}""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("RECHAZADO"));
-        reenviar(idDte, sesion, """
+        reenviar(idDte, contador, """
                 {"receptor": {"nombre": "Ana Prueba", "tipoDocumento": "13", "numDocumento": "12345678-4", "correo": "ana@ejemplo.com"}}""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("PROCESADO"));
@@ -1415,7 +1423,11 @@ class VentaIT {
     }
 
     ResultActions emitirNuevo(int idDte, String json) throws Exception {
-        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/emitir-nuevo").with(authentication(sesion))
+        return emitirNuevo(idDte, sesion, json);
+    }
+
+    ResultActions emitirNuevo(int idDte, Authentication quien, String json) throws Exception {
+        ResultActions r = mvc.perform(post("/api/dtes/" + idDte + "/emitir-nuevo").with(authentication(quien))
                 .contentType(MediaType.APPLICATION_JSON).content(json));
         em.clear();
         return r;
@@ -1454,7 +1466,8 @@ class VentaIT {
                 .andExpect(jsonPath("$.rechazados[?(@.idDte == " + idRechazado + ")]").isNotEmpty());
 
         jdbc.sql("update tb_clientes set nit = '06149876543210', nrc = '765432' where id_cliente = :c").param("c", conNit).update();
-        String nuevo = emitirNuevo(idRechazado, "{\"receptor\": null}")
+        emitirNuevo(idRechazado, auditor, "{\"receptor\": null}").andExpect(status().isForbidden());
+        String nuevo = emitirNuevo(idRechazado, contador, "{\"receptor\": null}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("PROCESADO"))
                 .andExpect(jsonPath("$.tipoDte").value("03"))
@@ -1569,10 +1582,7 @@ class VentaIT {
         correo(idDte, sesion, "{\"correo\": \"ana@ejemplo.com\"}")
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.codigo").value("CORREO_NO_DISPONIBLE"));
-        Authentication contador = UsernamePasswordAuthenticationToken.authenticated(
-                new UsuarioAutenticado(idUsuario, "contador", "Contador", Rol.CONTADOR, false, UUID.randomUUID()),
-                null, List.of(new SimpleGrantedAuthority("ROLE_CONTADOR")));
-        correo(idDte, contador, "{}").andExpect(status().isForbidden());
+        correo(idDte, auditor, "{}").andExpect(status().isForbidden());
 
         when(envio.disponible()).thenReturn(true);
         org.mockito.Mockito.doThrow(new IllegalStateException("caído")).when(envio)
@@ -1584,7 +1594,7 @@ class VentaIT {
 
         org.mockito.Mockito.reset(envio);
         when(envio.disponible()).thenReturn(true);
-        correo(idDte, sesion, "{\"correo\": \"ana@ejemplo.com\"}")
+        correo(idDte, contador, "{\"correo\": \"ana@ejemplo.com\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.correo").value("ana@ejemplo.com"))
                 .andExpect(jsonPath("$.correoEnviadoEn").isNotEmpty());

@@ -62,7 +62,7 @@ public class DteController {
     }
 
     @PostMapping("/{id}/nota-credito")
-    @PreAuthorize(Permisos.ADMIN)
+    @PreAuthorize(Permisos.NOTA_CREDITO)
     public ResponseEntity<DteDetalleDTO> notaCredito(@PathVariable int id, @RequestBody NotaCreditoRequest dto) {
         DteDetalleDTO nc = notasCredito.emitir(id, dto);
         DteDetalleDTO respuesta = transmision.transmitir(nc.idDte()).isPresent() ? service.obtener(nc.idDte()) : nc;
@@ -71,7 +71,7 @@ public class DteController {
     }
 
     @PostMapping("/{id}/reenviar")
-    @PreAuthorize(Permisos.CAJA)
+    @PreAuthorize(Permisos.FACTURACION)
     public DteDetalleDTO reenviar(@PathVariable int id, @RequestBody(required = false) ReenvioRequest dto) {
         transmision.transmitir(reenvios.corregir(id, dto));
         correos.enviarAlEmitir(id);
@@ -79,7 +79,7 @@ public class DteController {
     }
 
     @PostMapping("/{id}/emitir-nuevo")
-    @PreAuthorize(Permisos.CAJA)
+    @PreAuthorize(Permisos.FACTURACION)
     public ResponseEntity<DteDetalleDTO> emitirNuevo(@PathVariable int id, @RequestBody(required = false) ReenvioRequest dto) {
         int nuevo = reenvios.emitirNuevo(id, dto);
         transmision.transmitir(nuevo);
@@ -88,7 +88,7 @@ public class DteController {
     }
 
     @PostMapping("/{id}/correo")
-    @PreAuthorize(Permisos.CAJA)
+    @PreAuthorize(Permisos.FACTURACION)
     public CorreoEnviadoDTO correo(@PathVariable int id, @RequestBody(required = false) CorreoRequest dto) {
         return correos.enviar(id, dto);
     }

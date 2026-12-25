@@ -17,7 +17,7 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/bitacora")
-@PreAuthorize(Permisos.AUDITORIA)
+@PreAuthorize(Permisos.ADMIN)
 @RequiredArgsConstructor
 public class BitacoraController {
 
