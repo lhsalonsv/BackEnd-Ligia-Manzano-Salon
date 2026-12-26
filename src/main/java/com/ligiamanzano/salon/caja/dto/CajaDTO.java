@@ -12,5 +12,11 @@ public record CajaDTO(
         long ventas,
         BigDecimal totalVentas,
         List<MontoFormaPagoDTO> porFormaPago,
-        BigDecimal efectivoEsperado
-) {}
+        BigDecimal efectivoEsperado,
+        OffsetDateTime cierreAutomatico,
+        OffsetDateTime cerradaEn
+) {
+    public CajaDTO conCierreAutomatico(OffsetDateTime hora) {
+        return new CajaDTO(idCaja, abiertaEn, fondoInicial, usuarioApertura, ventas, totalVentas, porFormaPago, efectivoEsperado, hora, cerradaEn);
+    }
+}

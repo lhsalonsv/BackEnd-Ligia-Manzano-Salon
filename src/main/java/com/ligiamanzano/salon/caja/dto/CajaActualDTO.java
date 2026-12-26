@@ -1,3 +1,5 @@
 package com.ligiamanzano.salon.caja.dto;
 
-public record CajaActualDTO(CajaDTO caja) {}
+import java.util.List;
+
+public record CajaActualDTO(CajaDTO caja, List<CajaDTO> porContar) {}

@@ -1,6 +1,7 @@
 package com.ligiamanzano.salon.configuracion.service;
 
 import com.ligiamanzano.salon.bitacora.service.BitacoraService;
+import com.ligiamanzano.salon.caja.service.CajaService;
 import com.ligiamanzano.salon.common.exception.ConflictoException;
 import com.ligiamanzano.salon.common.exception.OperacionInvalidaException;
 import com.ligiamanzano.salon.configuracion.dto.FormaPagoActivoRequest;
@@ -16,6 +17,7 @@ import com.ligiamanzano.salon.configuracion.repository.FormaPagoRepository;
 import com.ligiamanzano.salon.configuracion.repository.HorarioSalonRepository;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +47,7 @@ public class ConfiguracionService {
     private final ConfiguracionConsultaRepository consultas;
     private final BitacoraService bitacora;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher eventos;
 
     public List<HorarioSalonDTO> listarHorarioSalon() {
         return horarioRepo.findAllByOrderByDiaSemanaAsc().stream()
@@ -97,6 +100,7 @@ public class ConfiguracionService {
                 "Cambió las reglas del salón (horario, comisiones, ISSS, AFP y formas de pago)",
                 antes, datos(obtenerReglas()));
         entityManager.flush();
+        eventos.publishEvent(new CajaService.CambioElCierre());
         return obtenerReglas();
     }
 

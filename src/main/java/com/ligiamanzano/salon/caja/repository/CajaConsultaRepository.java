@@ -32,7 +32,7 @@ public class CajaConsultaRepository {
                 .query((rs, n) -> new MontoFormaPagoDTO(rs.getShort("id_forma_pago"), rs.getString("nombre"), rs.getBigDecimal("monto")))
                 .list();
         return jdbc.sql("""
-                        select c.id_caja, c.abierta_en, c.fondo_inicial, u.nombre_completo,
+                        select c.id_caja, c.abierta_en, c.cerrada_en, c.fondo_inicial, u.nombre_completo,
                                (select count(*) from tb_ventas v where v.id_caja = c.id_caja and v.estado = 'COBRADA') as ventas,
                                (select coalesce(sum(v.total), 0.00) from tb_ventas v
                                  where v.id_caja = c.id_caja and v.estado = 'COBRADA') as total_ventas
@@ -43,14 +43,30 @@ public class CajaConsultaRepository {
                 .param("id", idCaja)
                 .query((rs, n) -> new CajaDTO(
                         rs.getInt("id_caja"),
-                        Fechas.local(rs.getObject("abierta_en", OffsetDateTime.class)).truncatedTo(ChronoUnit.SECONDS),
+                        hora(rs.getObject("abierta_en", OffsetDateTime.class)),
                         rs.getBigDecimal("fondo_inicial"),
                         rs.getString("nombre_completo"),
                         rs.getLong("ventas"),
                         rs.getBigDecimal("total_ventas"),
                         porForma,
-                        efectivoEsperado(idCaja)))
+                        efectivoEsperado(idCaja),
+                        null,
+                        hora(rs.getObject("cerrada_en", OffsetDateTime.class))))
                 .single();
+    }
+
+    public List<Integer> porContar() {
+        return jdbc.sql("""
+                        select id_caja from tb_cajas
+                         where estado = 'CERRADA' and efectivo_esperado is not null and efectivo_contado is null and id_usuario_cierre is null
+                         order by cerrada_en, id_caja
+                        """)
+                .query(Integer.class)
+                .list();
+    }
+
+    private static OffsetDateTime hora(OffsetDateTime valor) {
+        return valor == null ? null : Fechas.local(valor).truncatedTo(ChronoUnit.SECONDS);
     }
 
     public BigDecimal efectivoEsperado(int idCaja) {

@@ -51,4 +51,9 @@ public class CajaEntity {
 
     @Column(name = "estado", nullable = false, length = 10)
     private String estado;
+
+    //el cierre automático deja el efectivo sin contar
+    public boolean porContar() {
+        return CERRADA.equals(estado) && efectivoEsperado != null && efectivoContado == null && idUsuarioCierre == null;
+    }
 }

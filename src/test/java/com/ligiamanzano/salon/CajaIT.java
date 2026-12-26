@@ -1,6 +1,8 @@
 package com.ligiamanzano.salon;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ligiamanzano.salon.caja.job.CierreCajaJob;
+import com.ligiamanzano.salon.caja.service.CajaService;
 import com.ligiamanzano.salon.security.Rol;
 import com.ligiamanzano.salon.security.UsuarioAutenticado;
 import com.ligiamanzano.salon.usuarios.entity.UsuarioEntity;
@@ -9,6 +11,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -22,12 +25,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,6 +47,8 @@ class CajaIT {
     @Autowired JdbcClient jdbc;
     @Autowired UsuarioRepository usuarios;
     @Autowired EntityManager em;
+    @Autowired CajaService cajas;
+    @Autowired ObjectProvider<CierreCajaJob> job;
 
     int idUsuario;
     Authentication sesion;
@@ -171,6 +177,63 @@ class CajaIT {
         leer("/api/cajas/actual").andExpect(jsonPath("$.caja").value(nullValue()));
         assertEquals(1L, enBitacora("ABRIR", idCaja));
         assertEquals(1L, enBitacora("CERRAR", idCaja));
+    }
+
+    int abrirCaja() throws Exception {
+        return JsonPath.read(enviar(post("/api/cajas"), "{ \"fondoInicial\": 50 }").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cierreAutomatico").value(endsWith("-06:00")))
+                .andExpect(jsonPath("$.cerradaEn").value(nullValue()))
+                .andReturn().getResponse().getContentAsString(), "$.idCaja");
+    }
+
+    @Test
+    void laCajaSeCierraSolaYElConteoQuedaPendiente() throws Exception {
+        assertNull(job.getIfAvailable(), "en las pruebas no se cierra la caja de development");
+        assertTrue(cajas.cerrarSiYaEsHora().isEmpty());
+
+        int idCaja = abrirCaja();
+        assertTrue(cajas.cerrarSiYaEsHora().orElseThrow().isAfter(Instant.now()));
+        leer("/api/cajas/actual").andExpect(jsonPath("$.caja.idCaja").value(idCaja))
+                .andExpect(jsonPath("$.porContar[?(@.idCaja == " + idCaja + ")]").isEmpty());
+        pago(venta(idCaja, "30.00", "COBRADA"), efectivo, "30.00", null);
+        em.flush();
+        em.clear();
+        jdbc.sql("update tb_cajas set abierta_en = now() - interval '2 days' where id_caja = :id").param("id", idCaja).update();
+
+        assertTrue(cajas.cerrarSiYaEsHora().isEmpty());
+        em.flush();
+        em.clear();
+        Map<String, Object> fila = jdbc.sql("select estado, efectivo_esperado, efectivo_contado, diferencia, id_usuario_cierre, cerrada_en from tb_cajas where id_caja = :id")
+                .param("id", idCaja).query().singleRow();
+        assertEquals("CERRADA", fila.get("estado"));
+        assertEquals("80.00", fila.get("efectivo_esperado").toString());
+        assertNull(fila.get("efectivo_contado"));
+        assertNull(fila.get("diferencia"));
+        assertNull(fila.get("id_usuario_cierre"));
+        assertEquals(1L, jdbc.sql("select count(*) from tb_bitacora where modulo = 'CAJA' and accion = 'CERRAR' and entidad_id = :id and id_usuario is null")
+                .param("id", String.valueOf(idCaja)).query(Long.class).single());
+
+        String deEsa = "$.porContar[?(@.idCaja == " + idCaja + ")]";
+        leer("/api/cajas/actual").andExpect(status().isOk())
+                .andExpect(jsonPath("$.caja").value(nullValue()))
+                .andExpect(jsonPath(deEsa + ".efectivoEsperado").value(contains(80.00)))
+                .andExpect(jsonPath(deEsa + ".ventas").value(contains(1)))
+                .andExpect(jsonPath(deEsa + ".cerradaEn").value(contains(endsWith("-06:00"))));
+
+        //se puede abrir la de hoy sin haber contado la anterior
+        int deHoy = abrirCaja();
+        enviar(post("/api/cajas/" + idCaja + "/cerrar"), "{ \"efectivoContado\": 79.00 }").andExpect(status().isOk())
+                .andExpect(jsonPath("$.efectivoEsperado").value(80.00))
+                .andExpect(jsonPath("$.diferencia").value(-1.00));
+        Map<String, Object> contada = jdbc.sql("select diferencia, id_usuario_cierre, cerrada_en from tb_cajas where id_caja = :id")
+                .param("id", idCaja).query().singleRow();
+        assertEquals("-1.00", contada.get("diferencia").toString());
+        assertEquals(idUsuario, contada.get("id_usuario_cierre"));
+        assertEquals(fila.get("cerrada_en"), contada.get("cerrada_en"));
+        assertEquals(1L, enBitacora("CONTAR", idCaja));
+        leer("/api/cajas/actual").andExpect(jsonPath("$.caja.idCaja").value(deHoy)).andExpect(jsonPath(deEsa).isEmpty());
+        enviar(post("/api/cajas/" + idCaja + "/cerrar"), "{ \"efectivoContado\": 79.00 }").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CAJA_CERRADA"));
     }
 
     @Test
